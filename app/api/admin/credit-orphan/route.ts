@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export async function POST(request: Request) {
   try {
+    // SEGURANÇA: somente admin logado pode creditar saldo
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
+
     const { email, amount, asaasId } = await request.json();
 
     if (!email || !amount || !asaasId) {

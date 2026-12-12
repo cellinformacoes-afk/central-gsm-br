@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  // SEGURANCA: somente admin logado
+  const auth = await requireAdmin(request);
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('query')?.trim() || '';
@@ -140,6 +145,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  // SEGURANCA: somente admin logado
+  const auth = await requireAdmin(request);
+  if (auth.error) return auth.error;
+
   try {
     const body = await request.json();
     const { action, userId, email, cpf, reason, amount } = body;

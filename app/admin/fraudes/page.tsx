@@ -4,6 +4,14 @@ import { supabase } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import AdminNav from '@/components/admin/AdminNav';
 
+// Envia o token do admin logado para as rotas protegidas
+async function adminFetch(url: string, init: RequestInit = {}) {
+  const { data: { session } } = await supabase.auth.getSession();
+  const headers = new Headers(init.headers || {});
+  if (session?.access_token) headers.set('Authorization', `Bearer ${session.access_token}`);
+  return fetch(url, { ...init, headers });
+}
+
 export default function AdminFraudesPage() {
   const router = useRouter();
 
@@ -51,7 +59,7 @@ export default function AdminFraudesPage() {
   async function fetchBlacklist() {
     setLoadingData(true);
     try {
-      const resBl = await fetch('/api/admin/anti-fraude?list_banned=true');
+      const resBl = await adminFetch('/api/admin/anti-fraude?list_banned=true');
       const dataBl = await resBl.json();
       if (dataBl.success) {
         setBlacklist(dataBl.blacklist || []);
@@ -73,7 +81,7 @@ export default function AdminFraudesPage() {
     setAmountToRemove('');
 
     try {
-      const res = await fetch(`/api/admin/anti-fraude?query=${encodeURIComponent(searchQuery.trim())}`);
+      const res = await adminFetch(`/api/admin/anti-fraude?query=${encodeURIComponent(searchQuery.trim())}`);
       const data = await res.json();
 
       if (!res.ok) {
@@ -98,7 +106,7 @@ export default function AdminFraudesPage() {
 
     setActionLoading(true);
     try {
-      const res = await fetch('/api/admin/anti-fraude', {
+      const res = await adminFetch('/api/admin/anti-fraude', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -133,7 +141,7 @@ export default function AdminFraudesPage() {
 
     setActionLoading(true);
     try {
-      const res = await fetch('/api/admin/anti-fraude', {
+      const res = await adminFetch('/api/admin/anti-fraude', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -186,7 +194,7 @@ export default function AdminFraudesPage() {
 
     setActionLoading(true);
     try {
-      const res = await fetch('/api/admin/anti-fraude', {
+      const res = await adminFetch('/api/admin/anti-fraude', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -216,7 +224,7 @@ export default function AdminFraudesPage() {
     if (!confirm(`Deseja remover "${cpfOrEmail}" da lista de bloqueio?`)) return;
 
     try {
-      const res = await fetch('/api/admin/anti-fraude', {
+      const res = await adminFetch('/api/admin/anti-fraude', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

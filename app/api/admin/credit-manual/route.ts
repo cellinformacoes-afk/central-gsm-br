@@ -1,10 +1,20 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import crypto from 'crypto';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export async function POST(request: Request) {
   try {
+    // SEGURANÇA: somente admin logado pode creditar saldo
+    const auth = await requireAdmin(request);
+    if (auth.error) return auth.error;
+
     const { email, amount, isTest } = await request.json();
+
+    const parsedAmount = parseFloat(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 5000) {
+      return NextResponse.json({ error: 'Valor inválido' }, { status: 400 });
+    }
 
     if (!email || !amount) {
       return NextResponse.json({ error: 'E-mail e valor são obrigatórios' }, { status: 400 });

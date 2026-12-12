@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+  // SEGURANÇA: rota de diagnóstico, somente admin
+  const auth = await requireAdmin(request);
+  if (auth.error) return auth.error;
+
   try {
     const asaasUrl = process.env.ASAAS_API_URL || 'https://api.asaas.com/v3';
     const asaasKey = process.env.ASAAS_API_KEY || '';

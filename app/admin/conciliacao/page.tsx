@@ -44,9 +44,13 @@ export default function ConciliacaoPage() {
 
     setLoading(true);
     try {
+      const { data: { session: currentSession } } = await supabase.auth.getSession();
       const response = await fetch('/api/admin/credit-manual', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${currentSession?.access_token || ''}`
+        },
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           amount: parseFloat(amount),

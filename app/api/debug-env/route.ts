@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/admin-auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+  // SEGURANÇA: rota de diagnóstico, somente admin
+  const auth = await requireAdmin(request);
+  if (auth.error) return auth.error;
+
   // Mostra os primeiros e últimos 4 caracteres de cada variável (sem expor tudo)
   const mask = (val: string | undefined) => {
     if (!val) return '❌ NÃO ENCONTRADA';

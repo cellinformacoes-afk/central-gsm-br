@@ -62,7 +62,9 @@ export async function GET(request: Request) {
     }
 
     // Se confirmado pelo banco e ainda não creditado, processa o crédito
-    if (isApproved && amountToCredit > 0) {
+    // SEGURANÇA: só credita se existir a cobrança PENDENTE deste usuário no nosso banco.
+    // (Antes criava a transação do zero, permitindo usar o ID pago de outra pessoa.)
+    if (isApproved && amountToCredit > 0 && tx && tx.status === 'pending') {
       if (tx && tx.status === 'pending') {
         await supabaseAdmin.from('transactions').update({ status: 'success' }).eq('id', tx.id);
       } else if (!tx) {

@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/admin-auth';
 import { efibank } from '@/lib/efibank';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
+  // SEGURANÇA: rota de diagnóstico, somente admin
+  const auth = await requireAdmin(request);
+  if (auth.error) return auth.error;
+
   try {
     // Lista as chaves PIX cadastradas na conta (usando mTLS)
     let chaves: any[] = [];
