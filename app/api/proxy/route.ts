@@ -161,7 +161,10 @@ export async function POST(request: NextRequest) {
       const re = /([a-zA-Z_][a-zA-Z0-9_!]*)\s*\(/g;
       let m: RegExpExecArray | null;
       while ((m = re.exec(selectStr)) !== null) embeds.push(m[1].split('!')[0]);
-      if (embeds.some(e => !ALLOWED_EMBEDS.includes(e))) {
+      // Embeds extras permitidos por tabela base (só em tabelas já filtradas pelo dono).
+      // Ex.: orders -> rentals(*) mostra login/senha do aluguel do PRÓPRIO cliente em "Meus Pedidos".
+      const extraEmbeds: string[] = table === 'orders' && authenticatedUser ? ['rentals'] : [];
+      if (embeds.some(e => !ALLOWED_EMBEDS.includes(e) && !extraEmbeds.includes(e))) {
         return NextResponse.json({ error: 'Consulta não permitida.' }, { status: 403 });
       }
     }
