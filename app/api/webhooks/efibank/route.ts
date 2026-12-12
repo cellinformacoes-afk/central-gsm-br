@@ -1,104 +1,88 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { efibank } from '@/lib/efibank';
 
+/*
+ * SEGURANÇA (corrigido em 12/12/2026):
+ * Antes este webhook confiava no corpo da requisição — qualquer pessoa podia enviar
+ * {"pix":[{"txid":"<seu txid>","valor":"100"}]} e ganhar saldo sem pagar.
+ * Também creditava "pelo valor" qualquer transação pendente.
+ * Agora: o aviso serve só como gatilho. Cada txid é CONFIRMADO direto na API da Efí
+ * (consultarCobranca) e só credita a transação pendente com aquele txid exato,
+ * usando o valor salvo no nosso banco.
+ */
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
 
-    // Log the webhook call
     await supabaseAdmin.from('webhook_logs').insert({
       payload: body,
       source: 'efibank_webhook',
       created_at: new Date().toISOString()
     });
 
-    // O payload do webhook da Efí Bank (Gerencianet) para Pix vem como um array 'pix'
-    if (body.pix && Array.isArray(body.pix)) {
+    if (body && Array.isArray(body.pix)) {
       for (const p of body.pix) {
         try {
-          const txid = p.txid; // ID externo salvo no banco
-          const amount = parseFloat(p.valor);
-          const endToEndId = p.endToEndId;
-          
-          console.log(`Processando pagamento recebido EFI: txid=${txid} valor=${amount}`);
+          const txid = typeof p?.txid === 'string' ? p.txid.trim() : '';
+          if (!txid) continue; // sem txid não há como confirmar com segurança
 
-          let txToProcess = null;
+          const { data: tx } = await supabaseAdmin
+            .from('transactions')
+            .select('*')
+            .eq('external_id', txid)
+            .maybeSingle();
 
-          if (txid) {
-            // Busca a transação pelo ID
-            const { data: foundTx, error: txError } = await supabaseAdmin
-              .from('transactions')
-              .select('*')
-              .eq('external_id', txid)
-              .single();
+          if (!tx || tx.status !== 'pending') continue;
 
-            if (!txError && foundTx) {
-              txToProcess = foundTx;
-            } else {
-              console.error('Transação não encontrada no banco pelo txid:', txid);
-            }
+          // Confirma na Efí se a cobrança realmente foi paga
+          let cob: any = null;
+          try {
+            cob = await efibank.consultarCobranca(txid);
+          } catch (e: any) {
+            console.error('Efí webhook: falha ao confirmar cobrança', txid, e?.message);
+            continue;
           }
-
-          // Se não encontrou pelo txid (ou se veio sem txid), tenta buscar pelo valor exato
-          if (!txToProcess) {
-            console.warn(`Tentando buscar transação pendente pelo valor exato: R$ ${amount}`);
-            
-            const { data: pendingTxs } = await supabaseAdmin
-              .from('transactions')
-              .select('*')
-              .eq('status', 'pending')
-              .eq('type', 'pix')
-              .order('created_at', { ascending: false })
-              .limit(50);
-
-            const candidates = (pendingTxs || []).filter((t: any) =>
-              Math.abs(parseFloat(String(t.amount)) - amount) < 0.05
-            );
-
-            if (candidates.length > 0) {
-              txToProcess = candidates[0]; // Pega a mais recente
-              console.log(`✅ Sucesso: Transação correspondente encontrada pelo valor! User ID: ${txToProcess.user_id}`);
-            } else {
-              console.error('Nenhuma transação pendente encontrada para o valor:', amount);
-              continue; // Pula para o próximo pix se não encontrar nenhuma
-            }
+          const paid = cob?.status === 'CONCLUIDA' || (Array.isArray(cob?.pix) && cob.pix.length > 0);
+          if (!paid) {
+            console.warn('Efí webhook: aviso de pagamento NÃO confirmado pela Efí (possível fraude):', txid);
+            continue;
           }
-
-          const tx = txToProcess;
-
-          if (tx.status === 'success' || tx.status === 'approved') {
-            console.log(`Pagamento ${txid} já processado anteriormente.`);
+          const valorEfi = parseFloat(String(cob?.valor?.original || '0'));
+          if (valorEfi && Math.abs(valorEfi - Number(tx.amount)) > 0.05) {
+            console.warn('Efí webhook: valor divergente', txid, valorEfi, tx.amount);
             continue;
           }
 
-          // Atualiza a transação como sucesso
-          await supabaseAdmin.from('transactions').update({ 
-            status: 'success', 
-            description: endToEndId // Salva o endToEndId como comprovante
-          }).eq('id', tx.id);
+          // Marca como sucesso só se ainda estiver pendente (evita crédito duplo)
+          const endToEndId = cob?.pix?.[0]?.endToEndId || p?.endToEndId || null;
+          const { data: updated } = await supabaseAdmin
+            .from('transactions')
+            .update({ status: 'success', description: endToEndId })
+            .eq('id', tx.id)
+            .eq('status', 'pending')
+            .select('id');
+          if (!updated || updated.length === 0) continue;
 
-          // Adiciona saldo ao usuário
           const { data: profile } = await supabaseAdmin
             .from('profiles')
             .select('balance')
             .eq('id', tx.user_id)
             .single();
-
-          const newBalance = (profile?.balance || 0) + tx.amount;
-
+          const newBalance = Number(profile?.balance || 0) + Number(tx.amount);
           await supabaseAdmin.from('profiles').update({ balance: newBalance }).eq('id', tx.user_id);
 
-          console.log(`✅ PIX Efí Bank creditado: R$ ${tx.amount} para user ${tx.user_id}. Novo saldo: ${newBalance}`);
+          console.log(`✅ PIX Efí confirmado e creditado: R$ ${tx.amount} para user ${tx.user_id}`);
         } catch (innerError) {
-          console.error(`Erro ao processar item do PIX:`, p, innerError);
+          console.error('Erro ao processar item do PIX:', innerError);
         }
       }
     }
 
-    // A API da Efí Bank exige que retorne HTTP 200 rapidamente
+    // A Efí exige HTTP 200 rápido
     return NextResponse.json({ received: true });
   } catch (error: any) {
     console.error('Erro no Webhook da Efí Bank:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'erro' }, { status: 500 });
   }
 }

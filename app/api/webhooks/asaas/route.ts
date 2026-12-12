@@ -8,10 +8,11 @@ export async function POST(request: Request) {
     const settings = await getGatewaySettings();
     const tokenHeader = request.headers.get('asaas-access-token');
 
-    // Se o webhook token estiver configurado, valida a assinatura/token
-    if (settings.asaas?.webhook_token && tokenHeader) {
-      if (tokenHeader.trim() !== settings.asaas.webhook_token.trim()) {
-        console.warn('Asaas Webhook: Token inválido recebido.');
+    // SEGURANÇA: se o token do webhook estiver configurado, ele é OBRIGATÓRIO.
+    // (Antes só validava quando o cabeçalho vinha — bastava omitir para passar.)
+    if (settings.asaas?.webhook_token) {
+      if (!tokenHeader || tokenHeader.trim() !== settings.asaas.webhook_token.trim()) {
+        console.warn('Asaas Webhook: Token ausente ou inválido.');
         return NextResponse.json({ error: 'Token inválido' }, { status: 401 });
       }
     }
@@ -100,8 +101,26 @@ export async function POST(request: Request) {
       event === 'RECEIVABLE_CREATED'
     ) {
       const pixData = body.pixTransaction || body.transfer || payment || {};
-      const receivedAmount = parseFloat(String(pixData.value || pixData.netValue || '0'));
-      const asaasPixId = pixData.id || pixData.endToEndIdentifier || ('PIX_WH_' + Date.now());
+      const asaasPixId = pixData.id;
+
+      // SEGURANÇA: confirma a transação direto na API do Asaas (não confia no corpo do aviso)
+      if (!asaasPixId || typeof asaasPixId !== 'string') {
+        return NextResponse.json({ received: true, note: 'sem id, ignorado' });
+      }
+      let verifiedPix: any = null;
+      try {
+        const vr = await fetch(`${apiUrl}/pix/transactions/${encodeURIComponent(asaasPixId)}`, {
+          headers: { 'access_token': apiKey, 'Content-Type': 'application/json' }
+        });
+        if (vr.ok) verifiedPix = await vr.json();
+      } catch (e: any) {
+        console.error('Asaas: falha ao confirmar PIX estático', e?.message);
+      }
+      if (!verifiedPix || verifiedPix.status !== 'DONE' || Number(verifiedPix.value) <= 0) {
+        console.warn('Asaas Webhook: PIX estático NÃO confirmado pelo Asaas (possível fraude):', asaasPixId);
+        return NextResponse.json({ received: true, note: 'nao confirmado' });
+      }
+      const receivedAmount = parseFloat(String(verifiedPix.value));
 
       console.log('PIX estático recebido via webhook:', { asaasPixId, receivedAmount, event });
 
@@ -132,7 +151,7 @@ export async function POST(request: Request) {
         .limit(20);
 
       // Nome do pagador vindo do Asaas
-      const pixPayerName = (pixData.payer?.name || pixData.description || '').toUpperCase().trim();
+      const pixPayerName = (verifiedPix.externalAccount?.name || verifiedPix.payer?.name || verifiedPix.description || '').toUpperCase().trim();
 
       // Candidatos pelo valor (tolerância de 5 centavos)
       const candidates = (pendingTxs || []).filter((t: any) =>
