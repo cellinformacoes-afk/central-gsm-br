@@ -877,118 +877,229 @@ async function processarFerramenta(task, config) {
 }
 
 // ── UnlockTool (especifico - tem Turnstile no formulario) ─
+//
+// IMPORTANTE (correcao do falso positivo):
+//  - A nova senha e salva no payload da tarefa ANTES de clicar em "Alterar".
+//    Assim, se a pagina fechar/der erro depois do clique, a proxima tentativa
+//    sabe qual senha pode ter sido aplicada e testa ela.
+//  - O SUCESSO so e confirmado fazendo LOGIN REAL com a senha nova.
+//    Nunca mais "assume" que trocou so porque nao viu mensagem de erro.
+
+const UNLOCK_LOGIN_URL  = 'https://unlocktool.net/post-in/';
+const UNLOCK_CHANGE_URL = 'https://unlocktool.net/password-change/';
+const UNLOCK_LOGOUT_URL = 'https://unlocktool.net/accounts/logout/';
+
+// Le o texto visivel da pagina sem quebrar se ela estiver navegando/fechando
+async function lerTextoSeguro(page) {
+  for (let i = 0; i < 5; i++) {
+    try {
+      if (page.isClosed()) return '';
+      await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => {});
+      return await page.evaluate(() => (document.body?.innerText || '').toLowerCase());
+    } catch {
+      await new Promise(r => setTimeout(r, 1500)); // "Execution context was destroyed" -> tenta de novo
+    }
+  }
+  return '';
+}
+
+// Espera (sem interagir) o token do Turnstile ser preenchido, se o widget existir no form
+async function aguardarTokenTurnstile(page, maxMs = 30000) {
+  const temWidget = await page.$('input[name="cf-turnstile-response"], .cf-turnstile').catch(() => null);
+  if (!temWidget) return true;
+  const fim = Date.now() + maxMs;
+  while (Date.now() < fim) {
+    const ok = await page.evaluate(() => {
+      const i = document.querySelector('input[name="cf-turnstile-response"]');
+      return !!(i && i.value && i.value.length > 10);
+    }).catch(() => false);
+    if (ok) return true;
+    await page.waitForTimeout(1000);
+  }
+  log('AVISO', '[UnlockTool] Token do Turnstile nao foi preenchido a tempo');
+  return false;
+}
+
+// Coleta mensagens de erro visiveis (Django errorlist, alerts, etc.)
+async function errosVisiveisUnlock(page) {
+  return await page.evaluate(() => {
+    const sels = ['.errorlist', '.alert-danger', '.alert-error', '.invalid-feedback', '.text-danger', '.error', '.errornote', '.messages .error'];
+    const msgs = [];
+    for (const s of sels) {
+      document.querySelectorAll(s).forEach(el => {
+        const vis = !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+        const t = (el.innerText || '').trim();
+        if (vis && t.length > 3) msgs.push(t);
+      });
+    }
+    return [...new Set(msgs)].join(' | ').slice(0, 300);
+  }).catch(() => '');
+}
+
+// Abre o login (com cookies limpos) e espera o Cloudflare liberar o formulario
+async function abrirLoginUnlock(page, context) {
+  await context.clearCookies();
+  await page.waitForTimeout(1000);
+  await page.goto(UNLOCK_LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(4000);
+    const temForm = await page.$('input[name="username"], input[type="text"], form input').catch(() => null);
+    if (temForm) return true;
+
+    // Movimento de mouse humano
+    try {
+      await page.mouse.move(200 + Math.random() * 400, 200 + Math.random() * 300);
+      await page.waitForTimeout(300);
+    } catch {}
+
+    // Tentar clicar no iframe Turnstile do Cloudflare
+    let cfClicado = false;
+    for (const frame of page.frames()) {
+      try {
+        const src = frame.url();
+        if (src.includes('challenges.cloudflare.com') || src.includes('cloudflare.com/cdn-cgi')) {
+          await frame.click('body', { timeout: 3000 }).catch(() => {});
+          cfClicado = true;
+          log('ROBO', `[UnlockTool] Turnstile iframe clicado! (${i + 1})`);
+          await page.waitForTimeout(6000);
+          break;
+        }
+        const cb = await frame.$('input[type="checkbox"], [role="checkbox"]');
+        if (cb) { await cb.click(); cfClicado = true; break; }
+      } catch {}
+    }
+    if (!cfClicado) {
+      try {
+        const cbMain = await page.$('input[type="checkbox"], [role="checkbox"]');
+        if (cbMain) { await cbMain.click(); }
+      } catch {}
+    }
+
+    // A cada 4 tentativas sem sucesso, recarregar
+    if (i > 0 && i % 4 === 0) {
+      log('ROBO', `[UnlockTool] Recarregando pagina apos ${i + 1} tentativas...`);
+      await page.goto(UNLOCK_LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+      await page.waitForTimeout(3000);
+    }
+    log('ROBO', `[UnlockTool] Aguardando Cloudflare... (${i + 1}/12)`);
+  }
+  return false;
+}
+
+// Faz login e diz claramente o resultado:
+//  'ok'      -> entrou (saiu da pagina post-in)
+//  'wrong'   -> site recusou usuario/senha
+//  'blocked' -> formulario nao apareceu (Cloudflare)
+//  'unknown' -> ficou na pagina de login sem mensagem clara
+async function loginUnlock(page, context, username, senha) {
+  const formOk = await abrirLoginUnlock(page, context);
+  if (!formOk) return 'blocked';
+
+  const campoUser = await page.$('input[name="username"]') || await page.$('input[type="text"]');
+  const campoSenha = await page.$('input[type="password"]');
+  if (!campoUser || !campoSenha) return 'unknown';
+  await campoUser.fill(username);
+  await campoSenha.fill(senha);
+
+  await page.waitForTimeout(1500);
+  await aguardarTokenTurnstile(page);
+
+  const btnLogin = await page.$('button[type="submit"]') || await page.$('input[type="submit"]');
+  if (btnLogin) await btnLogin.click().catch(() => {});
+  else await page.keyboard.press('Enter').catch(() => {});
+
+  // Espera ate 20s sair da pagina de login
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(1000);
+    if (page.isClosed()) return 'unknown';
+    if (!page.url().includes('post-in')) return 'ok';
+  }
+
+  const texto = await lerTextoSeguro(page);
+  const erros = await errosVisiveisUnlock(page);
+  if (erros || ['invalid', 'incorret', 'errad', 'wrong', 'not correct', 'nao corresp'].some(e => texto.includes(e))) {
+    return 'wrong';
+  }
+  return 'unknown';
+}
+
+// Salva a senha candidata no payload da tarefa (antes de submeter a troca)
+async function salvarSenhaPendente(task, senhaNova) {
+  task.payload = { ...(task.payload || {}), new_password: senhaNova };
+  const { error } = await supabase.from('automation_tasks')
+    .update({ payload: task.payload, updated_at: new Date().toISOString() })
+    .eq('id', task.id);
+  if (error) log('AVISO', `[UnlockTool] Nao consegui salvar senha pendente na tarefa: ${error.message}`);
+}
 
 async function processarUnlockTool(task) {
-  let { email: username, old_password: senhaAntiga } = task.payload || {};
+  let { email: username, old_password: senhaAntiga, new_password: senhaPendente } = task.payload || {};
   if (!username || !senhaAntiga) {
     return { ok: false, motivo: 'Dados incompletos no payload', intervencao: true };
   }
-  
+
   username = username.trim();
   senhaAntiga = senhaAntiga.trim();
+  if (senhaPendente) senhaPendente = senhaPendente.trim();
 
-  const senhaNova = task.payload?.new_password || gerarSenha();
   log('ROBO', `[UnlockTool] Processando: ${username}`);
 
   const chromeOk = await abrirChromeSeNecessario();
   if (!chromeOk) return { ok: false, motivo: 'Chrome nao abriu', intervencao: true };
 
   let page = null;
-  let browser = null;
+  let senhaNova = null;
+  let submeteu = false;
   try {
-    browser = await chromium.connectOverCDP(CDP_URL);
+    const browser = await chromium.connectOverCDP(CDP_URL);
     log('ROBO', '[UnlockTool] Conectado ao Chrome!');
-
     const context = browser.contexts()[0];
     page = await context.newPage();
     page.setDefaultTimeout(60000);
 
-    log('ROBO', '[UnlockTool] Limpando cookies para forcar logout (garantindo conta certa)...');
-    await context.clearCookies();
-    await page.waitForTimeout(1000);
+    // ── 1) LOGIN com a senha antiga ──────────────────────
+    log('ROBO', '[UnlockTool] Login com a senha antiga...');
+    let login = await loginUnlock(page, context, username, senhaAntiga);
+    if (login === 'blocked') return { ok: false, motivo: 'Formulario UnlockTool nao apareceu (Cloudflare)', intervencao: false };
 
-    await page.goto('https://unlocktool.net/post-in/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-
-    let formularioOk = false;
-    for (let i = 0; i < 12 && !formularioOk; i++) {
-      await page.waitForTimeout(4000);
-      const temForm = await page.$('input[name="username"], input[type="text"], form input').catch(() => null);
-      if (temForm) { formularioOk = true; break; }
-
-      // Movimento de mouse humano
-      try {
-        await page.mouse.move(200 + Math.random() * 400, 200 + Math.random() * 300);
-        await page.waitForTimeout(300);
-      } catch {}
-
-      // Tentar clicar no iframe Turnstile do Cloudflare
-      let cfClicado = false;
-      for (const frame of page.frames()) {
-        try {
-          const src = frame.url();
-          if (src.includes('challenges.cloudflare.com') || src.includes('cloudflare.com/cdn-cgi')) {
-            await frame.click('body', { timeout: 3000 }).catch(() => {});
-            cfClicado = true;
-            log('ROBO', `[UnlockTool] Turnstile iframe clicado! (${i + 1})`);
-            await page.waitForTimeout(6000);
-            break;
-          }
-          const cb = await frame.$('input[type="checkbox"], [role="checkbox"]');
-          if (cb) { await cb.click(); cfClicado = true; break; }
-        } catch {}
+    if (login !== 'ok') {
+      // Talvez uma tentativa anterior JA trocou a senha e "fechou/deu erro" depois do clique
+      if (senhaPendente && senhaPendente !== senhaAntiga) {
+        log('ROBO', '[UnlockTool] Senha antiga nao entrou. Testando a senha pendente da tentativa anterior...');
+        const loginPend = await loginUnlock(page, context, username, senhaPendente);
+        if (loginPend === 'ok') {
+          log('OK', `[UnlockTool] A troca anterior TINHA funcionado! Senha valida: ${senhaPendente}`);
+          await page.goto(UNLOCK_LOGOUT_URL, { timeout: 15000 }).catch(() => {});
+          return { ok: true, senhaNova: senhaPendente };
+        }
       }
-      if (!cfClicado) {
-        try {
-          const cbMain = await page.$('input[type="checkbox"], [role="checkbox"]');
-          if (cbMain) { await cbMain.click(); }
-        } catch {}
-      }
-
-      // A cada 4 tentativas sem sucesso, recarregar
-      if (i > 0 && i % 4 === 0) {
-        log('ROBO', `[UnlockTool] Recarregando pagina apos ${i + 1} tentativas...`);
-        await page.goto('https://unlocktool.net/post-in/', { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
-        await page.waitForTimeout(3000);
-      }
-
-      log('ROBO', `[UnlockTool] Aguardando Cloudflare... (${i + 1}/12)`);
+      if (login === 'wrong') return { ok: false, motivo: 'Senha antiga incorreta (login recusado)', intervencao: true };
+      return { ok: false, motivo: 'Login nao confirmado na UnlockTool (continuou na tela de login)', intervencao: false };
     }
+    log('ROBO', '[UnlockTool] Login OK!');
 
-    if (!formularioOk) return { ok: false, motivo: 'Formulario UnlockTool nao apareceu', intervencao: false };
-
-    const campoUser = await page.$('input[name="username"]') || await page.$('input[type="text"]');
-    if (!campoUser) return { ok: false, motivo: 'Campo usuario nao encontrado', intervencao: true };
-    await campoUser.fill(username);
-
-    const camposSenha = await page.$$('input[type="password"]');
-    if (!camposSenha.length) return { ok: false, motivo: 'Campo senha nao encontrado', intervencao: true };
-    await camposSenha[0].fill(senhaAntiga);
-
-    await page.waitForTimeout(3000);
-    const btnLogin = await page.$('button[type="submit"]') || await page.$('input[type="submit"]');
-    if (btnLogin) await btnLogin.click();
-    else await page.keyboard.press('Enter');
-
-    await page.waitForTimeout(5000);
-
+    // ── 2) TROCA DE SENHA ────────────────────────────────
+    await page.goto(UNLOCK_CHANGE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
     if (page.url().includes('post-in')) {
-      const html = await page.content();
-      if (html.includes('Invalid') || html.includes('incorret') || html.includes('errada')) {
-        return { ok: false, motivo: 'Senha antiga incorreta', intervencao: true };
-      }
+      return { ok: false, motivo: 'Sessao caiu ao abrir a tela de troca de senha', intervencao: false };
     }
-
-    await page.goto('https://unlocktool.net/password-change/', { waitUntil: 'domcontentloaded', timeout: 30000 });
 
     let camposTroca = [];
     for (let c = 0; c < 6; c++) {
       await page.waitForTimeout(2000);
       camposTroca = await page.$$('input[type="password"]');
-      if (camposTroca.length >= 2) break;
+      if (camposTroca.length >= 3) break;
     }
-    if (camposTroca.length < 2) return { ok: false, motivo: `Campos de troca nao encontrados`, intervencao: true };
+    if (camposTroca.length < 3) {
+      return { ok: false, motivo: `Esperava 3 campos de senha na troca, encontrei ${camposTroca.length}`, intervencao: true };
+    }
 
-    // Triple-click em cada campo antes de preencher (evita mistura com valor anterior)
+    // Reaproveita a senha pendente (se houver) para nao gerar varias senhas diferentes
+    senhaNova = (senhaPendente && senhaPendente !== senhaAntiga) ? senhaPendente : gerarSenha();
+    await salvarSenhaPendente(task, senhaNova);
+    log('ROBO', `[UnlockTool] Senha nova candidata (salva na tarefa): ${senhaNova}`);
+
     async function preencherCampoUnlock(campo, valor) {
       await campo.click({ clickCount: 3 });
       await page.waitForTimeout(150);
@@ -996,55 +1107,75 @@ async function processarUnlockTool(task) {
       await page.waitForTimeout(100);
       await campo.fill(valor);
     }
-
     await preencherCampoUnlock(camposTroca[0], senhaAntiga);
-    if (camposTroca[1]) await preencherCampoUnlock(camposTroca[1], senhaNova);
-    if (camposTroca[2]) await preencherCampoUnlock(camposTroca[2], senhaNova);
-    log('ROBO', `[UnlockTool] Campos de troca preenchidos: antiga=${senhaAntiga.length}chars, nova=${senhaNova.length}chars`);
+    await preencherCampoUnlock(camposTroca[1], senhaNova);
+    await preencherCampoUnlock(camposTroca[2], senhaNova);
 
-    let btnClicado = false;
-    const btnSalvar = await page.$('button[type="submit"], input[type="submit"]');
-    if (btnSalvar) {
-      await btnSalvar.click();
-      btnClicado = true;
-    } else {
-      btnClicado = await page.evaluate(() => {
-        const btns = [...document.querySelectorAll('button, input[type="button"], input[type="submit"], a.btn, [role="button"]')];
-        const btn = btns.find(b => {
-          const txt = (b.textContent || b.value || '').toLowerCase();
-          return txt.includes('alterar') || txt.includes('change') || txt.includes('save') || txt.includes('salvar') || txt.includes('redefinir') || txt.includes('confirm');
-        });
-        if (btn) {
-          btn.click();
-          return true;
-        }
-        return false;
-      });
-      if (!btnClicado) await page.keyboard.press('Enter');
+    // Confere se os valores ficaram certos nos campos (autofill do Chrome pode sobrescrever)
+    const valores = await Promise.all(camposTroca.slice(0, 3).map(c => c.inputValue().catch(() => '')));
+    if (valores[0] !== senhaAntiga || valores[1] !== senhaNova || valores[2] !== senhaNova) {
+      return { ok: false, motivo: 'Campos de troca nao ficaram com os valores corretos (autofill?)', intervencao: false };
     }
-    log('ROBO', `[UnlockTool] Botao de salvar clicado/Enter pressionado`);
+
+    await aguardarTokenTurnstile(page);
+
+    // Clica no botao DO FORMULARIO de troca (nao em qualquer submit da pagina)
+    const btnSalvar = await camposTroca[2].evaluateHandle(el => {
+      const form = el.closest('form');
+      if (!form) return null;
+      return form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
+    }).then(h => h.asElement()).catch(() => null);
+
+    const urlAntes = page.url();
+    submeteu = true;
+    if (btnSalvar) await btnSalvar.click().catch(() => {});
+    else await camposTroca[2].press('Enter').catch(() => {});
+    log('ROBO', '[UnlockTool] Botao de alterar clicado, aguardando resposta do site...');
+
+    await page.waitForLoadState('domcontentloaded', { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(4000);
 
-    // Usar innerText (texto visivel) - nao HTML completo que tem 'error' em JS/CSS
-    const textoApos = await page.evaluate(() => (document.body?.innerText || '').toLowerCase()).catch(() => '');
-    const errosVisiveis = ['incorrect password', 'wrong password', 'senha incorreta', 'senha atual incorreta',
-      'invalid password', 'current password incorrect', 'passwords do not match', 'senhas nao coincidem'];
-    if (errosVisiveis.some(e => textoApos.includes(e))) {
-       log('ERRO', '[UnlockTool] Erro visivel na troca de senha (senha antiga incorreta ou senhas diferentes).');
-       return { ok: false, motivo: 'Erro ao trocar senha na UnlockTool. Senha antiga incorreta.', intervencao: true };
+    // Se o site mostrou erro explicito, ja sabemos que NAO trocou
+    if (!page.isClosed()) {
+      const erros = await errosVisiveisUnlock(page);
+      const texto = await lerTextoSeguro(page);
+      const errosTexto = ['incorrect', 'wrong password', 'senha incorreta', 'invalid', 'do not match', "didn't match",
+        'nao coincidem', 'too common', 'too short', 'too similar', 'entirely numeric', 'captcha'];
+      if (erros || (page.url() === urlAntes && errosTexto.some(e => texto.includes(e)))) {
+        log('ERRO', `[UnlockTool] Site recusou a troca: ${erros || 'mensagem de erro na pagina'}`);
+        return { ok: false, motivo: `UnlockTool recusou a troca: ${erros || 'erro na pagina'}`, intervencao: false };
+      }
     }
 
-    await page.goto('https://unlocktool.net/accounts/logout/', { timeout: 15000 }).catch(() => {});
+    // ── 3) VERIFICACAO REAL: login com a senha nova ──────
+    log('ROBO', '[UnlockTool] Verificando a troca: fazendo login com a senha NOVA...');
+    if (page.isClosed()) page = await context.newPage();
+    const loginNova = await loginUnlock(page, context, username, senhaNova);
+    if (loginNova === 'ok') {
+      await page.goto(UNLOCK_LOGOUT_URL, { timeout: 15000 }).catch(() => {});
+      log('ROBO', `[UnlockTool] SUCESSO CONFIRMADO! ${username} → ${senhaNova}`);
+      return { ok: true, senhaNova };
+    }
 
-    log('ROBO', `[UnlockTool] SUCESSO! ${username} → ${senhaNova}`);
-    return { ok: true, senhaNova };
+    // Senha nova nao entrou: confere se a antiga ainda vale (= nao trocou)
+    log('AVISO', `[UnlockTool] Senha nova NAO entrou (${loginNova}). Testando se a antiga ainda vale...`);
+    const loginAntiga = await loginUnlock(page, context, username, senhaAntiga);
+    if (loginAntiga === 'ok') {
+      await page.goto(UNLOCK_LOGOUT_URL, { timeout: 15000 }).catch(() => {});
+      return { ok: false, motivo: 'Site nao aplicou a troca (senha antiga continua valendo)', intervencao: false };
+    }
+    if (loginNova === 'blocked' || loginAntiga === 'blocked') {
+      return { ok: false, motivo: `Nao foi possivel verificar (Cloudflare). Senha pode ser: ${senhaNova}`, intervencao: false };
+    }
+    return { ok: false, motivo: `Estado incerto: nem a antiga nem a nova (${senhaNova}) entraram. Verificar manualmente.`, intervencao: true };
 
   } catch (err) {
     log('ERRO', `[UnlockTool] ${err.message}`);
-    return { ok: false, motivo: err.message, intervencao: false };
+    // Se ja tinha clicado em alterar, a senha nova esta salva na tarefa e sera testada na proxima tentativa
+    const extra = submeteu && senhaNova ? ` (troca pode ter sido aplicada; senha pendente salva: ${senhaNova})` : '';
+    return { ok: false, motivo: err.message + extra, intervencao: false };
   } finally {
     if (page) await page.close().catch(() => {});
-    // browser CDP e descartado pelo GC automaticamente
   }
 }
 
