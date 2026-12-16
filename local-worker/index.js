@@ -1013,7 +1013,22 @@ async function loginUnlock(page, context, username, senha) {
   for (let i = 0; i < 20; i++) {
     await page.waitForTimeout(1000);
     if (page.isClosed()) return 'unknown';
-    if (!page.url().includes('post-in')) return 'ok';
+    if (!page.url().includes('post-in')) {
+      // Prova real de sessao: a tela de troca de senha so abre se estiver logado
+      // (se nao estiver, o site redireciona de volta para /post-in/)
+      await page.goto(UNLOCK_CHANGE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+      await page.waitForTimeout(2500);
+      if (page.isClosed() || page.url().includes('post-in')) {
+        log('AVISO', '[UnlockTool] Saiu do login mas a sessao NAO existe (redirecionou para /post-in/)');
+        return 'unknown';
+      }
+      const qtdSenha = (await page.$$('input[type="password"]').catch(() => [])).length;
+      if (qtdSenha < 3) {
+        log('AVISO', `[UnlockTool] Sessao nao confirmada: tela de troca com ${qtdSenha} campo(s) de senha`);
+        return 'unknown';
+      }
+      return 'ok';
+    }
   }
 
   const texto = await lerTextoSeguro(page);
@@ -1387,6 +1402,7 @@ async function main() {
   log('INFO', '================================================');
   log('INFO', '  CENTRAL GSM - Worker Local (Multi-Tool)      ');
   log('INFO', '  UnlockTool | TSM | AMT | TFM                ');
+  log('INFO', '  VERSAO: unlock-verificacao-v2 (16/12)       ');
   log('INFO', '================================================');
   log('INFO', `Verificando a cada ${INTERVALO_MS / 60000} minutos`);
   log('INFO', 'Chrome abre automaticamente quando necessario.');
