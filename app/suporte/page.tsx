@@ -20,7 +20,7 @@ export default function Support() {
       </a>
 
       <a
-        href="https://chat.whatsapp.com/DELs1QYHUQAK83NpJwAjTD"
+        href="https://chat.whatsapp.com/DVDEXGVJXyHIGaZECYR63m"
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1fb356] text-white font-bold py-4 px-8 rounded-full transition-all hover:scale-105 shadow-lg shadow-[#25D366]/30 mt-4"

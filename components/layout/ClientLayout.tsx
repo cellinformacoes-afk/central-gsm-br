@@ -268,7 +268,7 @@ export default function ClientLayout({
       <div className="fixed right-4 bottom-8 z-40 flex flex-col items-end gap-3">
         {/* Grupo VIP */}
         <a
-          href="https://chat.whatsapp.com/DELs1QYHUQAK83NpJwAjTD"
+          href="https://chat.whatsapp.com/DVDEXGVJXyHIGaZECYR63m"
           target="_blank"
           rel="noopener noreferrer"
           className="group flex items-center gap-3 bg-[#25D366] hover:bg-[#1fb356] pl-4 pr-5 py-3 rounded-full shadow-[0_10px_30px_rgba(37,211,102,0.45)] hover:scale-105 active:scale-95 transition-all"

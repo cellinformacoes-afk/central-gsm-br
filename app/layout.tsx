@@ -105,7 +105,7 @@ export default function RootLayout({
     },
     sameAs: [
       'https://wa.me/5511966959666',
-      'https://chat.whatsapp.com/DELs1QYHUQAK83NpJwAjTD'
+      'https://chat.whatsapp.com/DVDEXGVJXyHIGaZECYR63m'
     ],
   };
 
