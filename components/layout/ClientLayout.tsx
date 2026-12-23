@@ -6,6 +6,7 @@ import { proxy } from '@/lib/supabase-proxy';
 import { fetchAuthSession, getStoredAccessToken } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import Footer from '@/components/layout/Footer';
+import ChristmasTheme, { ChristmasLights } from '@/components/ChristmasTheme';
 
 export default function ClientLayout({
   children,
@@ -262,7 +263,10 @@ export default function ClientLayout({
             </nav>
           </div>
         )}
+        <ChristmasLights />
       </header>
+
+      <ChristmasTheme />
 
       {/* WhatsApp Floats (Grupo VIP + Suporte) */}
       <div className="fixed right-4 bottom-8 z-40 flex flex-col items-end gap-3">

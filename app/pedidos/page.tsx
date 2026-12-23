@@ -212,11 +212,18 @@ export default function PedidosPage() {
                     </td>
                     <td className="px-6 py-7 text-center">
                        <div className="flex flex-col items-center gap-2">
-                          <span className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg ${
+                          <span className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg ${
                             order.status === 'Concluído' ? 'bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/30' :
                             order.status === 'Rejeitado' ? 'bg-red-500/20 text-red-500 border border-red-500/30' :
                             'bg-[#FFC107]/20 text-[#FFC107] border border-[#FFC107]/30 shadow-[0_0_10px_rgba(255,193,7,0.1)]'
                           }`}>
+                            {order.status === 'Concluído' ? (
+                              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>
+                            ) : order.status === 'Rejeitado' ? (
+                              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
+                            ) : (
+                              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="animate-pulse"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                            )}
                             {order.status}
                           </span>
                                                  {/* Botão para ver credenciais se for aluguel */}
