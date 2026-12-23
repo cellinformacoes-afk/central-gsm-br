@@ -39,6 +39,26 @@ export function ChristmasLights() {
   );
 }
 
+/** Faixa de boas festas — fica dentro do menu fixo, acompanha a rolagem e nao fecha. */
+export function ChristmasBanner() {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(isChristmasSeason()), []);
+  if (!mounted) return null;
+
+  return (
+    <div className="w-full border-t border-white/10 bg-gradient-to-r from-[#7f1d1d] via-[#14532d] to-[#7f1d1d] xmas-banner">
+      <div className="max-w-7xl mx-auto px-3 py-1.5 flex flex-col md:flex-row items-center justify-center gap-x-3 text-center leading-tight">
+        <span className="text-white font-black uppercase italic tracking-tight text-[11px] md:text-sm drop-shadow">
+          <span className="inline-block xmas-sway">🎄</span> Feliz Natal e um Próspero Ano Novo! <span className="inline-block xmas-sway">🎁</span>
+        </span>
+        <span className="text-white/85 text-[9px] md:text-xs font-bold">
+          ❄️ Obrigado por estar com a gente em 2026 — Equipe <span className="text-[#00D2AD]">CentralGSM</span> ❄️
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function Snowfall() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -115,47 +135,16 @@ function Snowfall() {
 
 export default function ChristmasTheme() {
   const [active, setActive] = useState(false);
-  const [showBanner, setShowBanner] = useState(false);
 
   useEffect(() => {
-    if (!isChristmasSeason()) return;
-    setActive(true);
-    const year = new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear();
-    setShowBanner(localStorage.getItem('xmas-banner-closed') !== String(year));
+    if (isChristmasSeason()) setActive(true);
   }, []);
 
   if (!active) return null;
 
-  const closeBanner = () => {
-    const year = new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear();
-    localStorage.setItem('xmas-banner-closed', String(year));
-    setShowBanner(false);
-  };
-
   return (
     <>
       <Snowfall />
-
-      {showBanner && (
-        <div className="relative z-10 w-full overflow-hidden border-b border-white/10 bg-gradient-to-r from-[#7f1d1d] via-[#14532d] to-[#7f1d1d] xmas-banner">
-          <div className="max-w-7xl mx-auto px-10 pt-5 pb-3 text-center">
-            <p className="text-white font-black uppercase italic tracking-tight text-sm md:text-lg drop-shadow">
-              <span className="inline-block xmas-sway">🎄</span> Feliz Natal e um Próspero Ano Novo! <span className="inline-block xmas-sway">🎁</span>
-            </p>
-            <p className="text-white/80 text-[10px] md:text-xs font-bold mt-0.5">
-              ❄️ Obrigado por estar com a gente em 2026 — Equipe <span className="text-[#00D2AD]">Jackson &amp; Israel GSM</span> ❄️
-            </p>
-          </div>
-          <button
-            onClick={closeBanner}
-            className="absolute top-1/2 -translate-y-1/2 right-3 w-7 h-7 rounded-full bg-black/30 hover:bg-black/50 text-white/80 hover:text-white text-sm font-bold flex items-center justify-center transition-colors"
-            aria-label="Fechar mensagem de Natal"
-            title="Fechar"
-          >
-            ×
-          </button>
-        </div>
-      )}
 
       {/* Arvorezinha no canto inferior esquerdo (WhatsApp fica na direita) */}
       <div className="pointer-events-none fixed left-3 bottom-4 z-40 hidden sm:block select-none" aria-hidden>

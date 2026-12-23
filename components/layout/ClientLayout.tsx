@@ -6,7 +6,7 @@ import { proxy } from '@/lib/supabase-proxy';
 import { fetchAuthSession, getStoredAccessToken } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import Footer from '@/components/layout/Footer';
-import ChristmasTheme, { ChristmasLights } from '@/components/ChristmasTheme';
+import ChristmasTheme, { ChristmasLights, ChristmasBanner } from '@/components/ChristmasTheme';
 
 export default function ClientLayout({
   children,
@@ -198,7 +198,7 @@ export default function ClientLayout({
         </div>
 
         {isMenuOpen && (
-          <div className="md:hidden bg-[#1e293b] border-t border-[#334155] p-4 absolute w-full left-0 top-16 shadow-2xl animate-in slide-in-from-top duration-200">
+          <div className="md:hidden bg-[#1e293b] border-t border-[#334155] p-4 absolute w-full left-0 top-full z-[70] shadow-2xl animate-in slide-in-from-top duration-200">
             <nav className="flex flex-col gap-4">
               <Link href="/" onClick={() => setIsMenuOpen(false)} className="text-base font-bold text-white flex items-center gap-3 p-2 rounded-lg hover:bg-[#0f172a]">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
@@ -263,6 +263,7 @@ export default function ClientLayout({
             </nav>
           </div>
         )}
+        <ChristmasBanner />
         <ChristmasLights />
       </header>
 
