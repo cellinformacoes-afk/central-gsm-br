@@ -75,6 +75,19 @@ function SantaSleigh() {
 
     let anim: Animation | null = null;
     let timer: ReturnType<typeof setTimeout>;
+    // Direcao alterna a cada passada (e continua alternando mesmo recarregando a pagina)
+    let goRight = sessionStorage.getItem('xmas-santa-dir') !== 'right';
+    let lastY = -1;
+
+    // Altura aleatoria (12% a 78% da tela), longe da altura usada na passada anterior
+    const pickY = (vh: number, avoid: number) => {
+      let y = 0;
+      for (let i = 0; i < 10; i++) {
+        y = 0.12 + Math.random() * 0.66;
+        if (avoid < 0 || Math.abs(y - avoid) > 0.2) break;
+      }
+      return y;
+    };
 
     const fly = () => {
       if (!document.hidden) {
@@ -82,26 +95,46 @@ function SantaSleigh() {
         const vh = window.innerHeight;
         wrap.style.display = 'block';
         const width = wrap.offsetWidth || 260;
-        const goRight = Math.random() < 0.5;
-        // Faixa do meio da tela (entre 22% e 62% da altura)
-        const y = Math.round(vh * (0.22 + Math.random() * 0.4));
-        const tilt = (Math.random() * 6 - 3).toFixed(1);
-        // Emojis de rena olham pra esquerda; espelha quando vai pra direita
-        inner.style.transform = goRight ? 'scaleX(-1)' : 'none';
+
+        // Entra numa altura e sai em outra (atravessa a tela na diagonal)
+        const startFrac = pickY(vh, lastY);
+        const endFrac = pickY(vh, startFrac);
+        lastY = startFrac;
+        const y1 = Math.round(vh * startFrac);
+        const y2 = Math.round(vh * endFrac);
+        const arc = Math.round((Math.random() * 2 - 1) * vh * 0.12); // curva pra cima ou pra baixo
+        const midY = Math.round((y1 + y2) / 2 + arc);
+
         const from = goRight ? -width - 40 : vw + 40;
         const to = goRight ? vw + 40 : -width - 40;
-        const duration = Math.max(7000, Math.min(12000, vw * 9));
+        const midX = (from + to) / 2;
+
+        // Inclina o treno conforme sobe/desce
+        const angle = (dy: number) => {
+          const a = (Math.atan(dy / (Math.abs(to - from) / 2)) * 180) / Math.PI;
+          const c = Math.max(-15, Math.min(15, a));
+          return goRight ? c : -c;
+        };
+        const r1 = angle(midY - y1);
+        const r2 = angle(y2 - midY);
+
+        // Emojis de rena olham pra esquerda; espelha quando vai pra direita
+        inner.style.transform = goRight ? 'scaleX(-1)' : 'none';
+        const duration = Math.round(Math.max(7000, Math.min(12000, vw * 9)) * (0.85 + Math.random() * 0.3));
 
         anim?.cancel();
         anim = wrap.animate(
           [
-            { transform: `translate(${from}px, ${y}px) rotate(${tilt}deg)` },
-            { transform: `translate(${(from + to) / 2}px, ${y - 40}px) rotate(${-Number(tilt)}deg)`, offset: 0.5 },
-            { transform: `translate(${to}px, ${y + 10}px) rotate(${tilt}deg)` },
+            { transform: `translate(${from}px, ${y1}px) rotate(${r1}deg)` },
+            { transform: `translate(${midX}px, ${midY}px) rotate(${(r1 + r2) / 2}deg)`, offset: 0.5 },
+            { transform: `translate(${to}px, ${y2}px) rotate(${r2}deg)` },
           ],
           { duration, easing: 'linear', fill: 'forwards' }
         );
         anim.onfinish = () => { wrap.style.display = 'none'; };
+
+        sessionStorage.setItem('xmas-santa-dir', goRight ? 'right' : 'left');
+        goRight = !goRight;
       }
       timer = setTimeout(fly, 30000);
     };
