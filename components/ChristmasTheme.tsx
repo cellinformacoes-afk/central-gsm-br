@@ -47,13 +47,88 @@ export function ChristmasBanner() {
 
   return (
     <div className="w-full border-t border-white/10 bg-gradient-to-r from-[#7f1d1d] via-[#14532d] to-[#7f1d1d] xmas-banner">
-      <div className="max-w-7xl mx-auto px-3 py-1.5 flex flex-col md:flex-row items-center justify-center gap-x-3 text-center leading-tight">
-        <span className="text-white font-black uppercase italic tracking-tight text-[11px] md:text-sm drop-shadow">
+      <div className="max-w-7xl mx-auto px-3 py-2.5 md:py-3 flex flex-col md:flex-row items-center justify-center gap-x-4 gap-y-0.5 text-center leading-tight">
+        <span className="text-white font-black uppercase italic tracking-tight text-[13px] md:text-lg drop-shadow">
           <span className="inline-block xmas-sway">🎄</span> Feliz Natal e um Próspero Ano Novo! <span className="inline-block xmas-sway">🎁</span>
         </span>
-        <span className="text-white/85 text-[9px] md:text-xs font-bold">
+        <span className="text-white/90 text-[11px] md:text-sm font-bold">
           ❄️ Obrigado por estar com a gente em 2026 — Equipe <span className="text-[#00D2AD]">CentralGSM</span> ❄️
         </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Papai Noel com o treno e as renas atravessando a tela.
+ * Aparece a cada ~30 segundos, numa altura aleatoria, indo pra esquerda ou direita.
+ */
+function SantaSleigh() {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const wrap = wrapRef.current;
+    const inner = innerRef.current;
+    if (!wrap || !inner) return;
+
+    let anim: Animation | null = null;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const fly = () => {
+      if (!document.hidden) {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        wrap.style.display = 'block';
+        const width = wrap.offsetWidth || 260;
+        const goRight = Math.random() < 0.5;
+        // Faixa do meio da tela (entre 22% e 62% da altura)
+        const y = Math.round(vh * (0.22 + Math.random() * 0.4));
+        const tilt = (Math.random() * 6 - 3).toFixed(1);
+        // Emojis de rena olham pra esquerda; espelha quando vai pra direita
+        inner.style.transform = goRight ? 'scaleX(-1)' : 'none';
+        const from = goRight ? -width - 40 : vw + 40;
+        const to = goRight ? vw + 40 : -width - 40;
+        const duration = Math.max(7000, Math.min(12000, vw * 9));
+
+        anim?.cancel();
+        anim = wrap.animate(
+          [
+            { transform: `translate(${from}px, ${y}px) rotate(${tilt}deg)` },
+            { transform: `translate(${(from + to) / 2}px, ${y - 40}px) rotate(${-Number(tilt)}deg)`, offset: 0.5 },
+            { transform: `translate(${to}px, ${y + 10}px) rotate(${tilt}deg)` },
+          ],
+          { duration, easing: 'linear', fill: 'forwards' }
+        );
+        anim.onfinish = () => { wrap.style.display = 'none'; };
+      }
+      timer = setTimeout(fly, 30000);
+    };
+
+    // Primeira passada logo depois de abrir o site
+    timer = setTimeout(fly, 6000);
+    return () => { clearTimeout(timer); anim?.cancel(); };
+  }, []);
+
+  return (
+    <div
+      ref={wrapRef}
+      className="pointer-events-none fixed top-0 left-0 z-[44] select-none"
+      style={{ display: 'none' }}
+      aria-hidden
+    >
+      <div ref={innerRef}>
+        <div className="xmas-sleigh-bob flex items-end gap-1 text-3xl md:text-5xl drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)]">
+          <span className="xmas-deer">🦌</span>
+          <span className="xmas-deer" style={{ animationDelay: '0.15s' }}>🦌</span>
+          <span className="xmas-deer" style={{ animationDelay: '0.3s' }}>🦌</span>
+          <span className="relative ml-1">
+            🛷
+            <span className="absolute -top-[0.55em] left-[0.2em] text-[0.8em]">🎅</span>
+          </span>
+          <span className="text-xl md:text-3xl self-center opacity-80 xmas-sparkle">✨</span>
+        </div>
       </div>
     </div>
   );
@@ -145,6 +220,7 @@ export default function ChristmasTheme() {
   return (
     <>
       <Snowfall />
+      <SantaSleigh />
 
       {/* Arvorezinha no canto inferior esquerdo (WhatsApp fica na direita) */}
       <div className="pointer-events-none fixed left-3 bottom-4 z-40 hidden sm:block select-none" aria-hidden>
