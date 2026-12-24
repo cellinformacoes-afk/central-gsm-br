@@ -270,8 +270,8 @@ export default function ClientLayout({
 
       <ChristmasTheme />
 
-      {/* Cadastro incompleto (sem telefone / CPF / nome): trava o site ate completar */}
-      {session && profile && profile.role !== 'admin' &&
+      {/* Cadastro incompleto (sem telefone / CPF / nome): trava o site ate completar — vale para todos, inclusive admin */}
+      {session && profile &&
         (profile.missing?.name || profile.missing?.phone || profile.missing?.document) && (
           <CompleteProfileModal profile={profile} onDone={loadSession} onLogout={handleLogout} />
         )}
