@@ -8,11 +8,24 @@ export default function Cadastro() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [cpf, setCpf] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+
+  // Máscara de telefone: (00) 00000-0000 ou (00) 0000-0000
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let d = e.target.value.replace(/\D/g, "");
+    if (d.length > 11) d = d.slice(0, 11);
+    let v = d;
+    if (d.length > 10) v = d.replace(/(\d{2})(\d{5})(\d{0,4})/, "($1) $2-$3");
+    else if (d.length > 6) v = d.replace(/(\d{2})(\d{4})(\d{0,4})/, "($1) $2-$3");
+    else if (d.length > 2) v = d.replace(/(\d{2})(\d{0,5})/, "($1) $2");
+    else if (d.length > 0) v = d.replace(/(\d{0,2})/, "($1");
+    setPhone(v);
+  };
 
   // Função para aplicar máscara de CPF (000.000.000-00)
   const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -36,9 +49,20 @@ export default function Cadastro() {
       return;
     }
     
+    if (name.trim().length < 3) {
+      setError("Digite seu nome completo.");
+      return;
+    }
+
     const cleanCpf = cpf.replace(/\D/g, "");
     if (!isValidCPF(cleanCpf)) {
       setError("Por favor, insira um CPF válido da Receita Federal.");
+      return;
+    }
+
+    const cleanPhone = phone.replace(/\D/g, "");
+    if (cleanPhone.length < 10 || cleanPhone.length > 11 || (cleanPhone.length === 11 && cleanPhone[2] !== "9")) {
+      setError("Digite um telefone / WhatsApp válido com DDD. Ex: (11) 98765-4321");
       return;
     }
 
@@ -61,6 +85,7 @@ export default function Cadastro() {
           password,
           name,
           cpf: cleanCpf,
+          phone: cleanPhone,
           ip: userIp,
         }),
       });
@@ -111,7 +136,7 @@ export default function Cadastro() {
             )}
             
             <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Nome Completo</label>
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Nome Completo <span className="text-red-400">*</span></label>
               <input 
                 type="text" 
                 required
@@ -123,7 +148,7 @@ export default function Cadastro() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">E-mail</label>
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">E-mail <span className="text-red-400">*</span></label>
               <input 
                 type="email" 
                 required
@@ -135,19 +160,34 @@ export default function Cadastro() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">CPF</label>
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">CPF <span className="text-red-400">*</span></label>
               <input 
                 type="text" 
                 required
                 value={cpf}
                 onChange={handleCpfChange}
                 placeholder="000.000.000-00" 
+                inputMode="numeric"
                 className="w-full bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium"
               />
             </div>
 
             <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Senha</label>
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Telefone / WhatsApp <span className="text-red-400">*</span></label>
+              <input 
+                type="tel" 
+                required
+                value={phone}
+                onChange={handlePhoneChange}
+                placeholder="(11) 98765-4321" 
+                inputMode="tel"
+                autoComplete="tel"
+                className="w-full bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Senha <span className="text-red-400">*</span></label>
               <input 
                 type="password" 
                 required

@@ -54,6 +54,7 @@ export default function AdminNav() {
 
   const links = [
     { href: '/admin/pedidos', label: '🛒 Pedidos' },
+    { href: '/admin/clientes', label: '🔎 Consultar Cliente' },
     { href: '/admin/estoque', label: '📦 Gestão de Estoque' },
     { href: '/admin/faturamento', label: '💰 Faturamento' },
     { href: '/admin/banco', label: '🏦 Bancos' },
