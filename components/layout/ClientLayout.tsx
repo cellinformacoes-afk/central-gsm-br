@@ -7,6 +7,7 @@ import { fetchAuthSession, getStoredAccessToken } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import Footer from '@/components/layout/Footer';
 import ChristmasTheme, { ChristmasLights, ChristmasBanner } from '@/components/ChristmasTheme';
+import CompleteProfileModal from '@/components/CompleteProfileModal';
 
 export default function ClientLayout({
   children,
@@ -268,6 +269,12 @@ export default function ClientLayout({
       </header>
 
       <ChristmasTheme />
+
+      {/* Cadastro incompleto (sem telefone / CPF / nome): trava o site ate completar */}
+      {session && profile && profile.role !== 'admin' &&
+        (profile.missing?.name || profile.missing?.phone || profile.missing?.document) && (
+          <CompleteProfileModal profile={profile} onDone={loadSession} onLogout={handleLogout} />
+        )}
 
       {/* WhatsApp Floats (Grupo VIP + Suporte) */}
       <div className="fixed right-4 bottom-8 z-40 flex flex-col items-end gap-3">

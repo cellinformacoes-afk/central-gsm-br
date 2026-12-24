@@ -46,9 +46,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ session: null, profile: null, error: 'Sua conta foi bloqueada por violação dos termos (Contestação Indevida).' }, { status: 403 });
     }
 
+    // Cadastro incompleto? (clientes antigos sem telefone / sem CPF / sem nome)
+    const meta: any = user.user_metadata || {};
+    const hasForeignDoc = !!(profile?.document_number || (meta.document_number && !meta.cpf));
+    const missing = {
+      name: !String(profile?.username || '').trim() || String(profile?.username || '').trim().length < 2,
+      email: !user.email,
+      document: !profile?.cpf && !hasForeignDoc,
+      phone: !profile?.phone && !meta.phone,
+    };
+
     return NextResponse.json({
       session: { user: { id: user.id, email: user.email } },
-      profile: profile || null,
+      profile: profile ? { ...profile, phone: profile.phone || meta.phone || null, missing } : null,
     });
   } catch (err: any) {
     return NextResponse.json({ session: null, profile: null });

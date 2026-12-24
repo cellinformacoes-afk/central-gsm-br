@@ -340,3 +340,14 @@ export function looksFake(doc: string): boolean {
   }
   return up || down;
 }
+
+/** Descobre o pais a partir de um telefone ja salvo (+DDI...) ou do pais salvo no cadastro. */
+export function countryFromPhone(phone?: string | null, savedCountry?: string | null): string {
+  if (savedCountry && COUNTRIES.some((c) => c.code === savedCountry)) return savedCountry;
+  const p = String(phone || '');
+  if (!p || !p.startsWith('+')) return 'BR';
+  const digits = p.slice(1);
+  // DDI mais longo primeiro (ex: 351 antes de 35)
+  const match = COUNTRIES.filter((c) => c.dial).sort((a, b) => b.dial.length - a.dial.length).find((c) => digits.startsWith(c.dial));
+  return match?.code || 'XX';
+}

@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { COUNTRIES, getCountry, normalizePhone, normalizeDocByType, getDocType, defaultDocFor, docTypesFor } from "@/lib/utils/countries";
+import { getCountry, normalizePhone, normalizeDocByType, getDocType, defaultDocFor } from "@/lib/utils/countries";
+import { PhoneField, DocumentField } from "@/components/forms/IdentityFields";
 
 export default function Cadastro() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [countryCode, setCountryCode] = useState("BR");
-  const [cpf, setCpf] = useState(""); // documento (CPF no Brasil, DNI/NIF/RUT... nos outros)
+  const [countryCode, setCountryCode] = useState("BR"); // vem do DDI escolhido no telefone
+  const [cpf, setCpf] = useState(""); // numero do documento (CPF, NIF, DNI, RUT...)
   const [phone, setPhone] = useState("");
   const [customDial, setCustomDial] = useState("");
   const [password, setPassword] = useState("");
@@ -17,60 +18,18 @@ export default function Cadastro() {
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
   const [docTypeId, setDocTypeId] = useState("CPF");
-  const [docOpen, setDocOpen] = useState(false);   // lista de documentos aberta?
-  const [dialOpen, setDialOpen] = useState(false); // lista de paises (DDI) aberta?
-  const [dialSearch, setDialSearch] = useState("");
   const country = getCountry(countryCode);
   const isBR = country.code === "BR";
   const docType = getDocType(docTypeId);
   const isCPF = docType.id === "CPF";
-  const docOptions = docTypesFor(country.code);
 
-  // O pais vem do DDI escolhido no telefone
+  // O pais vem do DDI escolhido no telefone; sugere o documento do pais (Brasil = sempre CPF)
   const handleCountryChange = (code: string) => {
     setCountryCode(code);
-    setDialOpen(false);
-    setDialSearch("");
-    // Sugere o documento do pais (Brasil = sempre CPF)
     const def = defaultDocFor(code);
     if (def !== docTypeId) { setDocTypeId(def); setCpf(""); }
     setPhone((p) => p.replace(/\D/g, ""));
     setError(null);
-  };
-
-  // Telefone: máscara brasileira (00) 00000-0000; nos outros países só números e espaços
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!isBR) {
-      setPhone(e.target.value.replace(/[^\d\s-]/g, "").slice(0, 20));
-      return;
-    }
-    let d = e.target.value.replace(/\D/g, "");
-    if (d.length > 11) d = d.slice(0, 11);
-    let v = d;
-    if (d.length > 10) v = d.replace(/(\d{2})(\d{5})(\d{0,4})/, "($1) $2-$3");
-    else if (d.length > 6) v = d.replace(/(\d{2})(\d{4})(\d{0,4})/, "($1) $2-$3");
-    else if (d.length > 2) v = d.replace(/(\d{2})(\d{0,5})/, "($1) $2");
-    else if (d.length > 0) v = d.replace(/(\d{0,2})/, "($1");
-    setPhone(v);
-  };
-
-  // Documento: máscara de CPF no Brasil (000.000.000-00); nos outros países letras/números
-  const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!isCPF) {
-      setCpf(e.target.value.toUpperCase().replace(/[^A-Z0-9Ñ.\-\s]/g, "").slice(0, 24));
-      return;
-    }
-    let value = e.target.value.replace(/\D/g, ""); // Remove não-números
-    if (value.length > 11) value = value.slice(0, 11);
-    
-    if (value.length > 9) {
-      value = value.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
-    } else if (value.length > 6) {
-      value = value.replace(/(\d{3})(\d{3})(\d{1,3})/, "$1.$2.$3");
-    } else if (value.length > 3) {
-      value = value.replace(/(\d{3})(\d{1,3})/, "$1.$2");
-    }
-    setCpf(value);
   };
 
   const handleSignUp = async (e: React.FormEvent) => {
@@ -199,151 +158,22 @@ export default function Cadastro() {
               />
             </div>
 
-            <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Telefone / WhatsApp <span className="text-red-400">*</span></label>
-              <div className="relative flex gap-2">
-                {/* Botao do pais/DDI: clica e escolhe o pais */}
-                <button
-                  type="button"
-                  onClick={() => setDialOpen((o) => !o)}
-                  className={`shrink-0 flex items-center gap-1.5 bg-[#0f172a] border rounded-xl px-3 text-white font-bold text-sm transition-all ${dialOpen ? "border-[#00D2AD]" : "border-[#334155] hover:border-gray-500"}`}
-                  aria-haspopup="listbox"
-                  aria-expanded={dialOpen}
-                  title="Escolher o país"
-                >
-                  <span className="text-base leading-none">{country.flag}</span>
-                  {country.code === "XX" ? (customDial || "+?") : `+${country.dial}`}
-                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`text-gray-400 transition-transform ${dialOpen ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6" /></svg>
-                </button>
-                {country.code === "XX" && (
-                  <input
-                    type="tel"
-                    required
-                    value={customDial}
-                    onChange={(e) => setCustomDial("+" + e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    placeholder="+00"
-                    inputMode="tel"
-                    aria-label="Código do país"
-                    className="w-20 shrink-0 bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-2 text-white text-center placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-bold"
-                  />
-                )}
-                <input 
-                  type="tel" 
-                  required
-                  value={phone}
-                  onChange={handlePhoneChange}
-                  placeholder={country.phonePlaceholder} 
-                  inputMode="tel"
-                  autoComplete="tel-national"
-                  className="w-full min-w-0 bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium"
-                />
+            <PhoneField
+              countryCode={country.code}
+              onCountryChange={handleCountryChange}
+              phone={phone}
+              onPhoneChange={setPhone}
+              customDial={customDial}
+              onCustomDialChange={setCustomDial}
+            />
 
-                {dialOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setDialOpen(false)} aria-hidden />
-                    <div className="absolute left-0 top-full mt-2 z-50 w-full max-w-[320px] bg-[#0f172a] border border-[#334155] rounded-2xl shadow-2xl overflow-hidden" role="listbox">
-                      <div className="p-2 border-b border-[#334155]">
-                        <input
-                          autoFocus
-                          value={dialSearch}
-                          onChange={(e) => setDialSearch(e.target.value)}
-                          placeholder="Buscar país ou código..."
-                          className="w-full bg-[#1e293b] border border-[#334155] rounded-lg py-2 px-3 text-white text-sm placeholder-gray-500 focus:outline-none focus:border-[#00D2AD]"
-                        />
-                      </div>
-                      <div className="max-h-64 overflow-y-auto py-1">
-                        {COUNTRIES.filter((c) => {
-                          const q = dialSearch.trim().toLowerCase().replace("+", "");
-                          if (!q) return true;
-                          return c.name.toLowerCase().includes(q) || (c.dial && c.dial.startsWith(q));
-                        }).map((c) => (
-                          <button
-                            key={c.code}
-                            type="button"
-                            role="option"
-                            aria-selected={c.code === country.code}
-                            onClick={() => handleCountryChange(c.code)}
-                            className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors ${c.code === country.code ? "bg-[#00D2AD]/10 text-[#00D2AD]" : "text-gray-200 hover:bg-white/5"}`}
-                          >
-                            <span className="text-lg leading-none">{c.flag}</span>
-                            <span className="flex-1 font-medium">{c.name}</span>
-                            <span className="font-bold text-gray-400">{c.dial ? `+${c.dial}` : "outro código"}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Tipo de documento <span className="text-red-400">*</span></label>
-              {!docOpen ? (
-                // Fechado: mostra so o documento escolhido; clicando abre as opcoes
-                <button
-                  type="button"
-                  onClick={() => docOptions.length > 1 && setDocOpen(true)}
-                  className={`flex items-center gap-2 rounded-full border border-[#00D2AD] bg-[#00D2AD]/10 text-white px-3.5 py-2 text-xs font-bold transition-all ${docOptions.length > 1 ? "cursor-pointer hover:bg-[#00D2AD]/20" : "cursor-default"}`}
-                  title={docOptions.length > 1 ? "Trocar o tipo de documento" : undefined}
-                >
-                  <span className="w-4 h-4 rounded-full border-2 border-[#00D2AD] flex items-center justify-center shrink-0">
-                    <span className="w-2 h-2 rounded-full bg-[#00D2AD]" />
-                  </span>
-                  {docType.label}
-                  {docOptions.length > 1 && (
-                    <span className="ml-1 text-[10px] font-black uppercase tracking-widest text-[#00D2AD]">trocar ▾</span>
-                  )}
-                </button>
-              ) : (
-                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tipo de documento">
-                  {docOptions.map((d) => {
-                    const selected = d.id === docType.id;
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => {
-                          if (d.id !== docType.id) { setDocTypeId(d.id); setCpf(""); }
-                          setDocOpen(false);
-                          setError(null);
-                        }}
-                        className={`flex items-center gap-2 select-none rounded-full border px-3.5 py-2 text-xs font-bold transition-all ${
-                          selected
-                            ? "border-[#00D2AD] bg-[#00D2AD]/10 text-white"
-                            : "border-[#334155] bg-[#1e293b] text-gray-400 hover:text-white hover:border-gray-500"
-                        }`}
-                      >
-                        <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${selected ? "border-[#00D2AD]" : "border-gray-500"}`}>
-                          {selected && <span className="w-2 h-2 rounded-full bg-[#00D2AD]" />}
-                        </span>
-                        {d.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              {isBR && (
-                <p className="text-[11px] text-gray-500 ml-1">Telefone do Brasil (+55): o documento é o CPF.</p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">{docType.label} <span className="text-red-400">*</span></label>
-              <input 
-                type="text" 
-                required
-                value={cpf}
-                onChange={handleCpfChange}
-                placeholder={docType.placeholder} 
-                inputMode={isCPF ? "numeric" : "text"}
-                autoCapitalize="characters"
-                className="w-full bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium"
-              />
-              <p className="text-[11px] text-gray-500 ml-1">{docType.hint}</p>
-            </div>
+            <DocumentField
+              countryCode={country.code}
+              docTypeId={docType.id}
+              onDocTypeChange={(id) => { setDocTypeId(id); setCpf(""); setError(null); }}
+              value={cpf}
+              onChange={setCpf}
+            />
 
             <div className="space-y-2">
               <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Senha <span className="text-red-400">*</span></label>
