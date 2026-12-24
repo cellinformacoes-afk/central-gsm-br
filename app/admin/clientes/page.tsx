@@ -45,6 +45,18 @@ async function adminGet(url: string) {
   return data;
 }
 
+async function adminPatch(url: string, body: any) {
+  const token = await getToken();
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Erro ao salvar alterações');
+  return data;
+}
+
 const TX_LABEL: Record<string, string> = {
   pix: 'Depósito Pix',
   deposit: 'Depósito',
@@ -100,6 +112,16 @@ export default function AdminClientesPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [depFilter, setDepFilter] = useState<'pagos' | 'todos'>('pagos');
 
+  // Estados de edicao do cliente
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editCpf, setEditCpf] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editSuccess, setEditSuccess] = useState('');
+
   useEffect(() => {
     (async () => {
       const { session, profile } = await fetchAuthSession();
@@ -124,7 +146,7 @@ export default function AdminClientesPage() {
   }
 
   async function openClient(id: string) {
-    setLoadingDetail(true); setError('');
+    setLoadingDetail(true); setError(''); setEditing(false); setEditError(''); setEditSuccess('');
     try {
       const data = await adminGet(`/api/admin/clientes?id=${encodeURIComponent(id)}`);
       setDetail(data);
@@ -133,6 +155,47 @@ export default function AdminClientesPage() {
       setError(err.message);
     }
     setLoadingDetail(false);
+  }
+
+  function startEdit() {
+    if (!detail?.profile) return;
+    const pr = detail.profile;
+    setEditName(pr.name || '');
+    setEditEmail(pr.email || '');
+    setEditCpf(pr.cpf ? fmtCpf(pr.cpf) : '');
+    setEditPhone(pr.phone || '');
+    setEditError('');
+    setEditSuccess('');
+    setEditing(true);
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!detail?.profile) return;
+    setSavingEdit(true); setEditError(''); setEditSuccess('');
+    try {
+      const updated = await adminPatch('/api/admin/clientes', {
+        id: detail.profile.id,
+        name: editName,
+        email: editEmail,
+        cpf: editCpf,
+        phone: editPhone,
+      });
+      setDetail(updated);
+      setEditing(false);
+      setEditSuccess('Dados do cliente atualizados com sucesso!');
+      // Atualiza tambem a lista de resultados se ela estiver carregada
+      setResults((prev) => prev ? prev.map((r) => r.id === updated.profile.id ? {
+        ...r,
+        username: updated.profile.name,
+        email: updated.profile.email,
+        cpf: updated.profile.cpf,
+        phone: updated.profile.phone,
+      } : r) : prev);
+    } catch (err: any) {
+      setEditError(err.message);
+    }
+    setSavingEdit(false);
   }
 
   const p = detail?.profile;
@@ -231,11 +294,100 @@ export default function AdminClientesPage() {
                   </p>
                 </div>
               </div>
-              <div className="bg-[#00D2AD]/10 border border-[#00D2AD]/30 rounded-2xl px-6 py-4 text-right shrink-0">
-                <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">Saldo na conta</p>
-                <p className="text-[#00D2AD] font-black text-3xl tracking-tighter">{brl(p.balance)}</p>
+              <div className="flex items-center gap-3 shrink-0">
+                {!editing && (
+                  <button
+                    onClick={startEdit}
+                    className="bg-[#1e293b] hover:bg-[#00D2AD]/15 border border-[#334155] hover:border-[#00D2AD]/50 text-white hover:text-[#00D2AD] px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all"
+                  >
+                    ✏️ Editar dados
+                  </button>
+                )}
+                <div className="bg-[#00D2AD]/10 border border-[#00D2AD]/30 rounded-2xl px-6 py-4 text-right shrink-0">
+                  <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">Saldo na conta</p>
+                  <p className="text-[#00D2AD] font-black text-3xl tracking-tighter">{brl(p.balance)}</p>
+                </div>
               </div>
             </div>
+
+            {editSuccess && (
+              <div className="mt-4 p-3 bg-[#25D366]/10 border border-[#25D366]/30 text-[#25D366] text-xs rounded-xl font-bold">
+                ✅ {editSuccess}
+              </div>
+            )}
+
+            {editing && (
+              <form onSubmit={saveEdit} className="mt-6 bg-[#0f172a] border border-[#00D2AD]/30 rounded-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] text-[#00D2AD] font-black uppercase tracking-widest">✏️ Editar dados da conta</p>
+                  <button type="button" onClick={() => setEditing(false)} className="text-[10px] text-gray-400 hover:text-white font-black uppercase tracking-widest">
+                    Cancelar
+                  </button>
+                </div>
+
+                {editError && (
+                  <div className="p-3 bg-red-500/10 border border-red-500/30 text-red-400 text-xs rounded-xl font-bold">⚠️ {editError}</div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest ml-1 mb-1 block">Nome completo</label>
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="w-full bg-[#1e293b] border border-[#334155] rounded-xl px-4 py-2.5 text-white text-sm font-medium focus:border-[#00D2AD] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest ml-1 mb-1 block">E-mail</label>
+                    <input
+                      type="email"
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      className="w-full bg-[#1e293b] border border-[#334155] rounded-xl px-4 py-2.5 text-white text-sm font-mono focus:border-[#00D2AD] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest ml-1 mb-1 block">CPF (deixe vazio para limpar)</label>
+                    <input
+                      type="text"
+                      value={editCpf}
+                      onChange={(e) => setEditCpf(e.target.value)}
+                      placeholder="000.000.000-00"
+                      className="w-full bg-[#1e293b] border border-[#334155] rounded-xl px-4 py-2.5 text-white text-sm font-mono focus:border-[#00D2AD] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] text-gray-500 font-black uppercase tracking-widest ml-1 mb-1 block">Telefone / WhatsApp (ex: +5511987654321)</label>
+                    <input
+                      type="text"
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      placeholder="+5511987654321"
+                      className="w-full bg-[#1e293b] border border-[#334155] rounded-xl px-4 py-2.5 text-white text-sm font-mono focus:border-[#00D2AD] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(false)}
+                    className="px-5 py-2.5 rounded-xl bg-[#1e293b] border border-[#334155] text-gray-300 hover:text-white text-[10px] font-black uppercase tracking-widest"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="px-6 py-2.5 rounded-xl bg-[#00D2AD] hover:bg-[#00BDA0] disabled:opacity-60 text-[#0f172a] text-[10px] font-black uppercase tracking-widest"
+                  >
+                    {savingEdit ? 'Salvando...' : '💾 Salvar alterações'}
+                  </button>
+                </div>
+              </form>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-6">
               <div className="bg-[#0f172a] border border-[#334155] rounded-xl px-4 py-3">
@@ -338,18 +490,41 @@ export default function AdminClientesPage() {
                 ) : detail.orders.map((o: any) => {
                   const info = o.input_data || {};
                   const extra = [info.imei && `IMEI ${info.imei}`, info.email && info.email, info.whatsapp && `WA ${info.whatsapp}`, info.quantity > 1 && `${info.quantity}x`].filter(Boolean).join(' · ');
+                  const cred = o.credentials || null;
+                  const credLogin = cred ? (cred.email || cred.username || cred.login || '') : '';
+                  const credPass = cred ? (cred.password || cred.senha || cred.pass || '') : '';
                   return (
-                    <div key={o.id} className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-white/[0.02]">
-                      <div className="min-w-0">
-                        <p className="text-white text-sm font-bold uppercase italic truncate">{o.title}</p>
-                        <p className="text-gray-500 text-[10px] font-medium truncate">
-                          {dt(o.created_at)} · #{o.id.slice(0, 8)}{extra ? ` · ${extra}` : ''}
-                        </p>
+                    <div key={o.id} className="px-6 py-3.5 hover:bg-white/[0.02]">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="text-white text-sm font-bold uppercase italic truncate">{o.title}</p>
+                          <p className="text-gray-500 text-[10px] font-medium truncate">
+                            {dt(o.created_at)} · #{o.id.slice(0, 8)}{extra ? ` · ${extra}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span className="text-white font-black text-sm">{brl(o.total_price)}</span>
+                          <OrderStatus status={o.status} />
+                        </div>
                       </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span className="text-white font-black text-sm">{brl(o.total_price)}</span>
-                        <OrderStatus status={o.status} />
-                      </div>
+                      {(credLogin || credPass) && (
+                        <div className="mt-2 bg-[#0f172a] border border-[#00D2AD]/20 rounded-xl px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono">
+                          {credLogin && (
+                            <span className="text-gray-300 break-all">
+                              <span className="text-[#00D2AD] font-black text-[9px] uppercase tracking-wider mr-1">Login:</span>
+                              {credLogin}
+                              <CopyText text={credLogin} />
+                            </span>
+                          )}
+                          {credPass && (
+                            <span className="text-gray-300 break-all">
+                              <span className="text-[#00D2AD] font-black text-[9px] uppercase tracking-wider mr-1">Senha:</span>
+                              {credPass}
+                              <CopyText text={credPass} />
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
