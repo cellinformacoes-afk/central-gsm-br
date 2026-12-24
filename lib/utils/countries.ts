@@ -319,5 +319,24 @@ export const docTypesFor = (countryCode: string) =>
 export function normalizeDocByType(docTypeId: string, raw: string, countryCode: string): string | null {
   const t = getDocType(docTypeId);
   const doc = t.normalize(raw);
-  return doc && t.validate(doc, countryCode) ? doc : null;
+  if (!doc || !t.validate(doc, countryCode)) return null;
+  if (t.id !== 'CPF' && looksFake(doc)) return null;
+  return doc;
+}
+
+/**
+ * Barra numeros claramente inventados nos documentos estrangeiros:
+ * todos os digitos iguais (1111111) ou sequencia (1234567 / 9876543).
+ */
+export function looksFake(doc: string): boolean {
+  const digits = doc.replace(/\D/g, '');
+  if (digits.length < 5) return false;
+  if (/^(\d)\1+$/.test(digits)) return true;
+  let up = true, down = true;
+  for (let i = 1; i < digits.length; i++) {
+    const diff = (Number(digits[i]) - Number(digits[i - 1]) + 10) % 10;
+    if (diff !== 1) up = false;
+    if (diff !== 9) down = false;
+  }
+  return up || down;
 }
