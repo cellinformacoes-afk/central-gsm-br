@@ -9,26 +9,41 @@ export async function POST(request: Request) {
     const auth = await requireAdmin(request);
     if (auth.error) return auth.error;
 
-    const { email, amount, isTest } = await request.json();
+    const { email, userId, amount, isTest } = await request.json();
 
     const parsedAmount = parseFloat(amount);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 5000) {
       return NextResponse.json({ error: 'Valor inválido' }, { status: 400 });
     }
 
-    if (!email || !amount) {
-      return NextResponse.json({ error: 'E-mail e valor são obrigatórios' }, { status: 400 });
+    if ((!email && !userId) || !amount) {
+      return NextResponse.json({ error: 'Cliente e valor são obrigatórios' }, { status: 400 });
     }
 
-    // Busca case-insensitive para aceitar emails em maiúsculas ou minúsculas
-    let { data: profile, error: profileError } = await supabaseAdmin
-      .from('profiles')
-      .select('id, balance')
-      .ilike('email', email.trim())
-      .single();
+    let profile: { id: string; balance: number } | null = null;
+    let profileError: any = null;
+
+    // Cliente escolhido na busca (por e-mail, CPF ou telefone): vem pelo id
+    if (userId) {
+      const r = await supabaseAdmin.from('profiles').select('id, balance').eq('id', String(userId)).single();
+      profile = r.data as any;
+      profileError = r.error;
+      if (profileError || !profile) {
+        return NextResponse.json({ error: 'Cliente não encontrado.' }, { status: 404 });
+      }
+    } else {
+      // Busca case-insensitive para aceitar emails em maiúsculas ou minúsculas
+      const r = await supabaseAdmin
+        .from('profiles')
+        .select('id, balance')
+        .ilike('email', String(email).trim())
+        .single();
+      profile = r.data as any;
+      profileError = r.error;
+    }
 
     // Fallback: busca via auth.users caso profiles não tenha campo email ou email esteja diferente
-    if (profileError || !profile) {
+    if (!userId && (profileError || !profile)) {
       const { data: { users }, error: authErr } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
       if (!authErr) {
         const authUser = users.find(u => u.email?.toLowerCase() === email.trim().toLowerCase());

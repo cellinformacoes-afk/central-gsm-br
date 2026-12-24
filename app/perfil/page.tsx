@@ -18,7 +18,7 @@ export default function Profile() {
 
   async function getProfile() {
     setLoading(true);
-    const { session } = await fetchAuthSession();
+    const { session, profile: sessionProfile } = await fetchAuthSession();
     if (session?.user) {
       try {
         const data = await proxy
@@ -26,13 +26,23 @@ export default function Profile() {
           .select('*')
           .eq('id', session.user.id)
           .single();
-        setProfile(data);
+        // Telefone pode estar salvo nos dados do login (vem junto da sessao)
+        setProfile(data ? { ...data, phone: data.phone || sessionProfile?.phone || null } : data);
       } catch (err) {
         console.error('Error fetching profile:', err);
       }
     }
     setLoading(false);
   }
+
+  const formatPhone = (p: string): string => {
+    if (p.startsWith('+55')) return formatPhone(p.slice(3));
+    if (p.startsWith('+')) return p;
+    const d = p.replace(/\D/g, '');
+    if (d.length === 11) return d.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
+    if (d.length === 10) return d.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
+    return p;
+  };
 
   const formatCPF = (value: string) => {
     return value
@@ -121,6 +131,17 @@ export default function Profile() {
                     </label>
                     <div className="w-full bg-[#050B14] border-2 border-[#334155] rounded-2xl py-4.5 px-6 text-gray-500 font-bold transition-all">
                        {profile.email}
+                    </div>
+                 </div>
+                 <div className="md:col-span-2 group space-y-3">
+                    <label className="text-[11px] font-black text-gray-500 uppercase tracking-[0.2em] ml-1 flex items-center gap-2">
+                       <span className="w-1.5 h-1.5 bg-[#00D2AD] rounded-full"></span>
+                       Telefone / WhatsApp
+                    </label>
+                    <div className="w-full bg-[#050B14] border-2 border-[#334155] rounded-2xl py-4.5 px-6 font-bold transition-all group-hover:border-[#00D2AD]/30">
+                       <span className={profile.phone ? 'text-white tracking-wide' : 'text-red-400 font-black text-sm tracking-[0.15em]'}>
+                          {profile.phone ? formatPhone(profile.phone) : 'TELEFONE NÃO CADASTRADO'}
+                       </span>
                     </div>
                  </div>
                  

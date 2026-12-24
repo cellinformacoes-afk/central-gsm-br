@@ -111,7 +111,7 @@ export default function AdminClientesPage() {
   async function search(e?: React.FormEvent) {
     e?.preventDefault();
     const q = query.trim();
-    if (q.length < 3) { setError('Digite pelo menos 3 caracteres (e-mail, nome ou CPF).'); return; }
+    if (q.length < 3) { setError('Digite pelo menos 3 caracteres (e-mail, nome, CPF ou telefone).'); return; }
     setSearching(true); setError(''); setDetail(null); setResults(null);
     try {
       const data = await adminGet(`/api/admin/clientes?q=${encodeURIComponent(q)}`);
@@ -153,7 +153,7 @@ export default function AdminClientesPage() {
             CONSULTAR <span className="text-[#00D2AD]">CLIENTE</span>
           </h1>
           <p className="text-gray-500 text-xs font-bold uppercase tracking-widest mt-2">
-            Busque por e-mail, nome ou CPF e veja todos os dados e o histórico completo
+            Busque por e-mail, nome, CPF ou telefone e veja todos os dados e o histórico completo
           </p>
         </div>
       </div>
@@ -163,7 +163,7 @@ export default function AdminClientesPage() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="E-mail, nome ou CPF do cliente..."
+            placeholder="E-mail, nome, CPF ou telefone do cliente..."
             className="w-full bg-[#1e293b] border border-[#334155] rounded-2xl py-4 pl-12 pr-4 text-white text-sm font-medium focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD]/30 outline-none transition-all"
             autoFocus
           />
@@ -196,6 +196,7 @@ export default function AdminClientesPage() {
               <span className="text-white font-black text-sm uppercase italic md:w-64 truncate">{r.username || '—'}</span>
               <span className="text-gray-300 text-sm md:flex-1 truncate">{r.email}</span>
               <span className="text-gray-500 text-xs font-mono md:w-36">{fmtCpf(r.cpf)}</span>
+              <span className="text-gray-500 text-xs font-mono md:w-40">{r.phone ? fmtPhone(r.phone) : 'sem telefone'}</span>
               <span className="text-[#00D2AD] font-black text-sm md:w-28 md:text-right">{brl(Number(r.balance))}</span>
             </button>
           ))}

@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireAdmin } from '@/lib/admin-auth';
+import { searchCustomers } from '@/lib/customer-search';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 /**
  * Consulta de clientes (somente admin).
- *  GET /api/admin/clientes?q=<email | nome | cpf>  -> lista de clientes encontrados
+ *  GET /api/admin/clientes?q=<email | nome | cpf | telefone>  -> lista de clientes encontrados
  *  GET /api/admin/clientes?id=<uuid>              -> dados completos + depositos + pedidos
  */
 export async function GET(request: Request) {
@@ -24,28 +26,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Digite pelo menos 3 caracteres para buscar.' }, { status: 400 });
     }
 
-    // Remove caracteres que quebram o filtro "or" do PostgREST
-    const safe = q.replace(/[,()*%\\]/g, ' ').trim();
-    const digits = q.replace(/\D/g, '');
-    const docAlnum = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const filters: string[] = [`email.ilike.%${safe}%`, `username.ilike.%${safe}%`];
-    if (digits.length >= 3 && digits.length <= 11) filters.push(`cpf.like.%${digits}%`);
-
-    const run = (f: string[]) => supabaseAdmin
-      .from('profiles')
-      .select('id, username, email, cpf, balance, created_at')
-      .or(f.join(','))
-      .order('created_at', { ascending: true })
-      .limit(30);
-
-    // Tenta buscar tambem pelo documento de estrangeiro (coluna pode ainda nao existir)
-    let { data, error } = docAlnum.length >= 4
-      ? await run([...filters, `document_number.ilike.%${docAlnum}%`])
-      : await run(filters);
-    if (error && docAlnum.length >= 4) ({ data, error } = await run(filters));
-
-    if (error) throw error;
-    return NextResponse.json({ results: data || [] });
+    const results = await searchCustomers(q, 30);
+    return NextResponse.json({ results });
   } catch (err: any) {
     console.error('admin/clientes error:', err);
     return NextResponse.json({ error: err?.message || 'Erro ao consultar cliente' }, { status: 500 });
