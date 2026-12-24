@@ -1,17 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { isValidCPF } from '@/lib/utils/cpf-validator';
-
-/** Normaliza telefone BR: aceita com ou sem +55; retorna DDD + numero (10 ou 11 digitos) ou null. */
-function normalizePhone(raw: string): string | null {
-  let d = String(raw || '').replace(/\D/g, '');
-  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
-  if (d.length !== 10 && d.length !== 11) return null;
-  const ddd = Number(d.slice(0, 2));
-  if (ddd < 11 || ddd > 99) return null;
-  if (d.length === 11 && d[2] !== '9') return null; // celular precisa comecar com 9
-  return d;
-}
+import { getCountry, normalizeDocument, normalizePhone } from '@/lib/utils/countries';
 
 export async function POST(req: Request) {
   try {
@@ -19,28 +8,40 @@ export async function POST(req: Request) {
     const email = String(body.email || '').trim();
     const password = String(body.password || '');
     const name = String(body.name || '').trim().replace(/\s+/g, ' ');
-    const cpf = String(body.cpf || '');
+    const country = getCountry(String(body.country || 'BR').toUpperCase());
+    const isBR = country.code === 'BR';
+    // "document" e o campo novo; "cpf" mantido por compatibilidade
+    const docRaw = String(body.document || body.cpf || '');
     const phoneRaw = String(body.phone || '');
+    const dialRaw = String(body.dial || '');
 
     if (!name) return NextResponse.json({ error: 'O nome é obrigatório.' }, { status: 400 });
     if (name.length < 3) return NextResponse.json({ error: 'Digite seu nome completo.' }, { status: 400 });
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: 'Digite um e-mail válido.' }, { status: 400 });
     }
-    if (!cpf) return NextResponse.json({ error: 'O CPF é obrigatório.' }, { status: 400 });
+    if (!docRaw) return NextResponse.json({ error: `O ${country.docLabel} é obrigatório.` }, { status: 400 });
     if (!phoneRaw) return NextResponse.json({ error: 'O telefone / WhatsApp é obrigatório.' }, { status: 400 });
     if (!password || password.length < 6) {
       return NextResponse.json({ error: 'A senha precisa ter pelo menos 6 caracteres.' }, { status: 400 });
     }
 
-    const cleanCpf = cpf.replace(/\D/g, '');
-    if (!isValidCPF(cleanCpf)) {
-      return NextResponse.json({ error: 'CPF inválido. Por favor, insira um CPF válido.' }, { status: 400 });
+    const doc = normalizeDocument(country, docRaw);
+    if (!doc) {
+      return NextResponse.json({
+        error: isBR
+          ? 'CPF inválido. Por favor, insira um CPF válido.'
+          : `${country.docLabel} inválido. Formato esperado: ${country.docHint}.`,
+      }, { status: 400 });
     }
 
-    const phone = normalizePhone(phoneRaw);
+    const phone = normalizePhone(country, phoneRaw, dialRaw);
     if (!phone) {
-      return NextResponse.json({ error: 'Telefone inválido. Use DDD + número, ex: (11) 98765-4321.' }, { status: 400 });
+      return NextResponse.json({
+        error: country.code === 'XX'
+          ? 'Telefone inválido. Informe o código do país e o número.'
+          : `Telefone inválido para ${country.name}. Ex: +${country.dial} ${country.phonePlaceholder}`,
+      }, { status: 400 });
     }
 
     const supabaseAdmin = createClient(
@@ -48,55 +49,60 @@ export async function POST(req: Request) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    // 0. Check if CPF or Email is blacklisted
-    const { data: blacklistedCpf, error: blacklistError } = await supabaseAdmin
+    // 0. Documento ou e-mail na lista de bloqueio?
+    const { data: blacklistedDoc, error: blacklistError } = await supabaseAdmin
       .from('cpf_blacklist')
       .select('cpf, reason')
-      .eq('cpf', cleanCpf)
+      .eq('cpf', doc)
       .maybeSingle();
 
-    if (blacklistError) {
-      if (blacklistError.code === '42P01') {
-        console.warn('CPF Blacklist table not found, skipping check.');
-      } else if (blacklistError.code !== 'PGRST116') {
-        console.error('Blacklist Check Error:', blacklistError);
-      }
+    if (blacklistError && blacklistError.code !== 'PGRST116' && blacklistError.code !== '42P01') {
+      console.error('Blacklist Check Error:', blacklistError);
+    }
+    if (blacklistedDoc) {
+      const reason = blacklistedDoc.reason ? ` Motivo: ${blacklistedDoc.reason}` : '';
+      return NextResponse.json({ error: `Este documento está bloqueado por questões de segurança.${reason}` }, { status: 403 });
     }
 
-    if (blacklistedCpf) {
-      const reason = blacklistedCpf.reason ? ` Motivo: ${blacklistedCpf.reason}` : '';
-      return NextResponse.json({ error: `Este CPF está bloqueado por questões de segurança.${reason}` }, { status: 403 });
-    }
-
-    // 0.1 Check if Email is blacklisted
     const cleanEmail = email.toLowerCase();
     const { data: blacklistedEmail } = await supabaseAdmin
       .from('cpf_blacklist')
       .select('cpf, reason')
       .eq('cpf', cleanEmail)
       .maybeSingle();
-
     if (blacklistedEmail) {
       const reason = blacklistedEmail.reason ? ` Motivo: ${blacklistedEmail.reason}` : '';
       return NextResponse.json({ error: `Este e-mail está bloqueado por questões de segurança.${reason}` }, { status: 403 });
     }
 
-    // 0.2 CPF ja usado em outra conta? (checa ANTES de criar o login)
-    const { data: cpfOwner } = await supabaseAdmin
-      .from('profiles')
-      .select('id')
-      .eq('cpf', cleanCpf)
-      .limit(1);
-    if (cpfOwner && cpfOwner.length > 0) {
-      return NextResponse.json({ error: 'Este CPF já está cadastrado em outra conta. Faça login ou recupere sua senha.' }, { status: 400 });
+    // 0.2 Documento ja usado em outra conta? (checa ANTES de criar o login)
+    if (isBR) {
+      const { data: cpfOwner } = await supabaseAdmin.from('profiles').select('id').eq('cpf', doc).limit(1);
+      if (cpfOwner && cpfOwner.length > 0) {
+        return NextResponse.json({ error: 'Este CPF já está cadastrado em outra conta. Faça login ou recupere sua senha.' }, { status: 400 });
+      }
+    } else {
+      // Coluna document_number pode ainda nao existir; nesse caso ignora a checagem
+      const { data: docOwner, error: docErr } = await supabaseAdmin
+        .from('profiles').select('id').eq('country', country.code).eq('document_number', doc).limit(1);
+      if (!docErr && docOwner && docOwner.length > 0) {
+        return NextResponse.json({ error: `Este ${country.docLabel} já está cadastrado em outra conta.` }, { status: 400 });
+      }
     }
 
-    // 1. Create the user in Auth
+    // 1. Cria o login
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email,
       password,
-      email_confirm: true, // Auto-confirm for now as per current site behavior
-      user_metadata: { full_name: name, cpf: cleanCpf, phone }
+      email_confirm: true,
+      user_metadata: {
+        full_name: name,
+        phone,
+        country: country.code,
+        document_type: country.docLabel,
+        document_number: doc,
+        ...(isBR ? { cpf: doc } : {}),
+      },
     });
 
     if (authError) {
@@ -109,14 +115,16 @@ export async function POST(req: Request) {
 
     const userId = authData.user.id;
 
-    // 2. Upsert the profile with CPF + telefone
-    const baseProfile = { id: userId, email, username: name, cpf: cleanCpf, role: 'user' };
+    // 2. Salva o perfil. Estrangeiro nao tem CPF: o documento vai em document_number.
+    const baseProfile: Record<string, any> = { id: userId, email, username: name, cpf: isBR ? doc : null, role: 'user' };
+    const extras = { phone, country: country.code, document_type: country.docLabel, document_number: doc };
+
     let { error: profileError } = await supabaseAdmin
       .from('profiles')
-      .upsert({ ...baseProfile, phone }, { onConflict: 'id' });
+      .upsert({ ...baseProfile, ...extras }, { onConflict: 'id' });
 
-    // Se a coluna "phone" ainda nao existir no banco, salva sem ela (telefone fica nos metadados do login)
-    if (profileError && (profileError.code === 'PGRST204' || profileError.code === '42703' || /phone/i.test(profileError.message || ''))) {
+    // Se as colunas novas ainda nao existem no banco, salva so o basico (o resto fica nos metadados do login)
+    if (profileError && (profileError.code === 'PGRST204' || profileError.code === '42703' || /phone|country|document_/i.test(profileError.message || ''))) {
       ({ error: profileError } = await supabaseAdmin
         .from('profiles')
         .upsert(baseProfile, { onConflict: 'id' }));
@@ -124,10 +132,10 @@ export async function POST(req: Request) {
 
     if (profileError) {
       console.error('Profile Error:', profileError);
-      // Nunca deixa uma conta criada sem CPF: desfaz o login se o perfil nao foi salvo
+      // Nunca deixa uma conta criada pela metade: desfaz o login se o perfil nao foi salvo
       await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => {});
       if (profileError.code === 'P0001' || profileError.code === '23505' || /cpf/i.test(profileError.message || '')) {
-        return NextResponse.json({ error: profileError.message || 'Este CPF já está cadastrado em outra conta.' }, { status: 400 });
+        return NextResponse.json({ error: profileError.message || 'Este documento já está cadastrado em outra conta.' }, { status: 400 });
       }
       return NextResponse.json({ error: 'Erro ao criar perfil. Tente novamente.' }, { status: 500 });
     }

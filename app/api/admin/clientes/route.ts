@@ -27,15 +27,22 @@ export async function GET(request: Request) {
     // Remove caracteres que quebram o filtro "or" do PostgREST
     const safe = q.replace(/[,()*%\\]/g, ' ').trim();
     const digits = q.replace(/\D/g, '');
+    const docAlnum = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const filters: string[] = [`email.ilike.%${safe}%`, `username.ilike.%${safe}%`];
     if (digits.length >= 3 && digits.length <= 11) filters.push(`cpf.like.%${digits}%`);
 
-    const { data, error } = await supabaseAdmin
+    const run = (f: string[]) => supabaseAdmin
       .from('profiles')
       .select('id, username, email, cpf, balance, created_at')
-      .or(filters.join(','))
+      .or(f.join(','))
       .order('created_at', { ascending: true })
       .limit(30);
+
+    // Tenta buscar tambem pelo documento de estrangeiro (coluna pode ainda nao existir)
+    let { data, error } = docAlnum.length >= 4
+      ? await run([...filters, `document_number.ilike.%${docAlnum}%`])
+      : await run(filters);
+    if (error && docAlnum.length >= 4) ({ data, error } = await run(filters));
 
     if (error) throw error;
     return NextResponse.json({ results: data || [] });
@@ -110,6 +117,9 @@ async function getDetails(id: string) {
       email: profile.email,
       cpf: profile.cpf || (meta.cpf ? String(meta.cpf).replace(/\D/g, '') : ''),
       phone: profile.phone || meta.phone || '',
+      country: profile.country || meta.country || (profile.cpf || meta.cpf ? 'BR' : ''),
+      document_type: profile.document_type || meta.document_type || '',
+      document_number: profile.document_number || meta.document_number || '',
       balance: Number(profile.balance) || 0,
       plan: profile.plan,
       role: profile.role,

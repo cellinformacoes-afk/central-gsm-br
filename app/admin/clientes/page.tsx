@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import AdminNav from '@/components/admin/AdminNav';
 import { supabase } from '@/lib/supabase';
 import { fetchAuthSession, getStoredAccessToken } from '@/lib/auth';
+import { getCountry } from '@/lib/utils/countries';
 
 const brl = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
 const dt = (s?: string | null) => (s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -12,10 +13,18 @@ const fmtCpf = (c?: string) => {
   return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : d || '—';
 };
 const fmtPhone = (p?: string) => {
-  const d = (p || '').replace(/\D/g, '');
+  const raw = p || '';
+  if (raw.startsWith('+55')) return fmtPhone(raw.slice(3));
+  if (raw.startsWith('+')) return raw; // internacional: mostra como +DDI numero
+  const d = raw.replace(/\D/g, '');
   if (d.length === 11) return d.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
   if (d.length === 10) return d.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
-  return p || '';
+  return raw;
+};
+// Link do WhatsApp: numero internacional (+DDI) ou brasileiro sem DDI
+const waLink = (p: string) => {
+  const d = p.replace(/\D/g, '');
+  return `https://wa.me/${p.startsWith('+') ? d : `55${d}`}`;
 };
 
 async function getToken() {
@@ -233,14 +242,25 @@ export default function AdminClientesPage() {
                 <p className="text-white text-sm font-mono break-all">{p.email}<CopyText text={p.email} /></p>
               </div>
               <div className="bg-[#0f172a] border border-[#334155] rounded-xl px-4 py-3">
-                <p className="text-[9px] text-gray-500 font-black uppercase tracking-widest">CPF</p>
-                <p className={`text-sm font-mono ${p.cpf ? 'text-white' : 'text-red-400'}`}>{p.cpf ? fmtCpf(p.cpf) : 'Não informado'}<CopyText text={p.cpf} /></p>
+                {p.country && p.country !== 'BR' && p.document_number ? (
+                  <>
+                    <p className="text-[9px] text-gray-500 font-black uppercase tracking-widest">
+                      {p.document_type || 'Documento'} · {getCountry(p.country).flag} {getCountry(p.country).name}
+                    </p>
+                    <p className="text-white text-sm font-mono">{p.document_number}<CopyText text={p.document_number} /></p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[9px] text-gray-500 font-black uppercase tracking-widest">CPF</p>
+                    <p className={`text-sm font-mono ${p.cpf ? 'text-white' : 'text-red-400'}`}>{p.cpf ? fmtCpf(p.cpf) : 'Não informado'}<CopyText text={p.cpf} /></p>
+                  </>
+                )}
               </div>
               <div className="bg-[#0f172a] border border-[#334155] rounded-xl px-4 py-3">
                 <p className="text-[9px] text-gray-500 font-black uppercase tracking-widest">Telefone / WhatsApp</p>
                 {p.phone ? (
                   <p className="text-white text-sm font-mono">
-                    <a href={`https://wa.me/55${p.phone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')}`} target="_blank" rel="noopener noreferrer" className="hover:text-[#25D366]">
+                    <a href={waLink(p.phone)} target="_blank" rel="noopener noreferrer" className="hover:text-[#25D366]">
                       {fmtPhone(p.phone)}
                     </a>
                     <CopyText text={p.phone} />

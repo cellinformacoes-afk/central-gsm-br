@@ -2,21 +2,36 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { isValidCPF } from "@/lib/utils/cpf-validator";
+import { COUNTRIES, getCountry, normalizeDocument, normalizePhone } from "@/lib/utils/countries";
 
 export default function Cadastro() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [cpf, setCpf] = useState("");
+  const [countryCode, setCountryCode] = useState("BR");
+  const [cpf, setCpf] = useState(""); // documento (CPF no Brasil, DNI/NIF/RUT... nos outros)
   const [phone, setPhone] = useState("");
+  const [customDial, setCustomDial] = useState("");
   const [password, setPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const country = getCountry(countryCode);
+  const isBR = country.code === "BR";
 
-  // Máscara de telefone: (00) 00000-0000 ou (00) 0000-0000
+  const handleCountryChange = (code: string) => {
+    setCountryCode(code);
+    setCpf("");
+    setPhone("");
+    setError(null);
+  };
+
+  // Telefone: máscara brasileira (00) 00000-0000; nos outros países só números e espaços
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isBR) {
+      setPhone(e.target.value.replace(/[^\d\s-]/g, "").slice(0, 20));
+      return;
+    }
     let d = e.target.value.replace(/\D/g, "");
     if (d.length > 11) d = d.slice(0, 11);
     let v = d;
@@ -27,8 +42,12 @@ export default function Cadastro() {
     setPhone(v);
   };
 
-  // Função para aplicar máscara de CPF (000.000.000-00)
+  // Documento: máscara de CPF no Brasil (000.000.000-00); nos outros países letras/números
   const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isBR) {
+      setCpf(e.target.value.toUpperCase().replace(/[^A-Z0-9Ñ.\-\s]/g, "").slice(0, 24));
+      return;
+    }
     let value = e.target.value.replace(/\D/g, ""); // Remove não-números
     if (value.length > 11) value = value.slice(0, 11);
     
@@ -54,15 +73,21 @@ export default function Cadastro() {
       return;
     }
 
-    const cleanCpf = cpf.replace(/\D/g, "");
-    if (!isValidCPF(cleanCpf)) {
-      setError("Por favor, insira um CPF válido da Receita Federal.");
+    const doc = normalizeDocument(country, cpf);
+    if (!doc) {
+      setError(isBR
+        ? "Por favor, insira um CPF válido da Receita Federal."
+        : `${country.docLabel} inválido. Formato esperado: ${country.docHint}.`);
       return;
     }
 
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone.length < 10 || cleanPhone.length > 11 || (cleanPhone.length === 11 && cleanPhone[2] !== "9")) {
-      setError("Digite um telefone / WhatsApp válido com DDD. Ex: (11) 98765-4321");
+    const fullPhone = normalizePhone(country, phone, customDial);
+    if (!fullPhone) {
+      setError(isBR
+        ? "Digite um telefone / WhatsApp válido com DDD. Ex: (11) 98765-4321"
+        : country.code === "XX"
+          ? "Informe o código do país (ex: +49) e o número do telefone."
+          : `Telefone inválido para ${country.name}. Ex: +${country.dial} ${country.phonePlaceholder}`);
       return;
     }
 
@@ -84,8 +109,10 @@ export default function Cadastro() {
           email,
           password,
           name,
-          cpf: cleanCpf,
-          phone: cleanPhone,
+          country: country.code,
+          document: doc,
+          phone,
+          dial: customDial,
           ip: userIp,
         }),
       });
@@ -160,30 +187,65 @@ export default function Cadastro() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">CPF <span className="text-red-400">*</span></label>
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">País <span className="text-red-400">*</span></label>
+              <select
+                value={countryCode}
+                onChange={(e) => handleCountryChange(e.target.value)}
+                className="w-full bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium cursor-pointer"
+              >
+                {COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.code} className="bg-[#1e293b]">
+                    {c.flag} {c.name}{c.dial ? ` (+${c.dial})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">{country.docLabel} <span className="text-red-400">*</span></label>
               <input 
                 type="text" 
                 required
                 value={cpf}
                 onChange={handleCpfChange}
-                placeholder="000.000.000-00" 
-                inputMode="numeric"
+                placeholder={country.docPlaceholder} 
+                inputMode={isBR ? "numeric" : "text"}
+                autoCapitalize="characters"
                 className="w-full bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium"
               />
+              {!isBR && <p className="text-[11px] text-gray-500 ml-1">{country.docHint}</p>}
             </div>
 
             <div className="space-y-2">
               <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Telefone / WhatsApp <span className="text-red-400">*</span></label>
-              <input 
-                type="tel" 
-                required
-                value={phone}
-                onChange={handlePhoneChange}
-                placeholder="(11) 98765-4321" 
-                inputMode="tel"
-                autoComplete="tel"
-                className="w-full bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium"
-              />
+              <div className="flex gap-2">
+                {country.code === "XX" ? (
+                  <input
+                    type="tel"
+                    required
+                    value={customDial}
+                    onChange={(e) => setCustomDial("+" + e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="+00"
+                    inputMode="tel"
+                    aria-label="Código do país"
+                    className="w-24 shrink-0 bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-3 text-white text-center placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-bold"
+                  />
+                ) : (
+                  <span className="shrink-0 flex items-center gap-1.5 bg-[#0f172a] border border-[#334155] rounded-xl px-3 text-white font-bold text-sm select-none">
+                    <span>{country.flag}</span>+{country.dial}
+                  </span>
+                )}
+                <input 
+                  type="tel" 
+                  required
+                  value={phone}
+                  onChange={handlePhoneChange}
+                  placeholder={country.phonePlaceholder} 
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  className="w-full min-w-0 bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium"
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
