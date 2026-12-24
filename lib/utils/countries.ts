@@ -242,3 +242,82 @@ export function normalizeDocument(country: Country, raw: string): string | null 
   const doc = country.normalizeDoc(raw);
   return doc && country.validateDoc(doc) ? doc : null;
 }
+
+/* ------------------------------------------------------------------ */
+/* Tipos de documento que o cliente escolhe (bolinhas no cadastro)     */
+/* ------------------------------------------------------------------ */
+
+export interface DocType {
+  id: string;
+  label: string;
+  placeholder: string;
+  hint: string;
+  normalize: (raw: string) => string;
+  /** country = pais escolhido (algumas cedulas tem verificador diferente por pais) */
+  validate: (doc: string, country: string) => boolean;
+}
+
+export const DOC_TYPES: DocType[] = [
+  {
+    id: 'CPF', label: 'CPF', placeholder: '000.000.000-00', hint: 'CPF válido da Receita Federal (Brasil)',
+    normalize: onlyDigits, validate: (d) => isValidCPF(d),
+  },
+  {
+    id: 'NIF', label: 'NIF', placeholder: '123456789', hint: 'Número de Identificação Fiscal de Portugal (9 dígitos)',
+    normalize: onlyDigits, validate: (d) => isValidNIF(d),
+  },
+  {
+    id: 'DNI_ES', label: 'DNI / NIE', placeholder: '12345678Z ou X1234567L', hint: 'Espanha: DNI (8 números + letra) ou NIE (X/Y/Z + 7 números + letra)',
+    normalize: alnumUpper, validate: (d) => isValidDNIorNIE(d),
+  },
+  {
+    id: 'RUT', label: 'RUT', placeholder: '12.345.678-5', hint: 'Chile: RUT/RUN com dígito verificador (0-9 ou K)',
+    normalize: alnumUpper, validate: (d) => isValidRUT(d),
+  },
+  {
+    id: 'DNI', label: 'DNI', placeholder: '12345678', hint: 'Argentina / Peru: DNI (7 ou 8 números)',
+    normalize: onlyDigits, validate: (d) => /^\d{7,8}$/.test(d),
+  },
+  {
+    id: 'CEDULA', label: 'Cédula de Identidade', placeholder: '1234567', hint: 'Cédula de Identidad / Ciudadanía (5 a 10 números)',
+    normalize: onlyDigits,
+    validate: (d, c) => (c === 'UY' ? isValidUYCI(d) : c === 'EC' ? isValidECCedula(d) : /^\d{5,10}$/.test(d)),
+  },
+  {
+    id: 'BI', label: 'Bilhete de Identidade', placeholder: '004567891LA042', hint: 'Angola: 9 números + 2 letras + 3 números · Moçambique: 12 números + 1 letra',
+    normalize: alnumUpper, validate: (d) => /^\d{9}[A-Z]{2}\d{3}$/.test(d) || /^\d{12}[A-Z]$/.test(d),
+  },
+  {
+    id: 'CURP', label: 'CURP', placeholder: 'GAPA900101HDFRRL08', hint: 'México: CURP (18 letras e números)',
+    normalize: alnumUpper, validate: (d) => isValidCURP(d),
+  },
+  {
+    id: 'CF', label: 'Codice Fiscale', placeholder: 'RSSMRA85T10A562S', hint: 'Itália: Codice Fiscale (16 letras e números)',
+    normalize: alnumUpper,
+    validate: (d) => /^[A-Z]{6}[0-9LMNPQRSTUV]{2}[ABCDEHLMPRST][0-9LMNPQRSTUV]{2}[A-Z][0-9LMNPQRSTUV]{3}[A-Z]$/.test(d),
+  },
+  {
+    id: 'PASSAPORTE', label: 'Passaporte', placeholder: 'A12345678', hint: 'Número do passaporte (6 a 20 letras/números)',
+    normalize: alnumUpper, validate: (d) => /^[A-Z0-9]{6,20}$/.test(d),
+  },
+];
+
+const COUNTRY_DEFAULT_DOC: Record<string, string> = {
+  BR: 'CPF', PT: 'NIF', ES: 'DNI_ES', CL: 'RUT', AR: 'DNI', PE: 'DNI',
+  UY: 'CEDULA', PY: 'CEDULA', BO: 'CEDULA', CO: 'CEDULA', EC: 'CEDULA', VE: 'CEDULA',
+  MX: 'CURP', IT: 'CF', AO: 'BI', MZ: 'BI', US: 'PASSAPORTE', XX: 'PASSAPORTE',
+};
+
+export const getDocType = (id?: string) => DOC_TYPES.find((d) => d.id === id) || DOC_TYPES[0];
+export const defaultDocFor = (countryCode: string) => COUNTRY_DEFAULT_DOC[countryCode] || 'PASSAPORTE';
+
+/** Quais documentos aparecem como opcao: brasileiro so CPF; estrangeiro pode escolher qualquer um. */
+export const docTypesFor = (countryCode: string) =>
+  countryCode === 'BR' ? DOC_TYPES.filter((d) => d.id === 'CPF') : DOC_TYPES;
+
+/** Valida o documento escolhido. Retorna normalizado ou null. */
+export function normalizeDocByType(docTypeId: string, raw: string, countryCode: string): string | null {
+  const t = getDocType(docTypeId);
+  const doc = t.normalize(raw);
+  return doc && t.validate(doc, countryCode) ? doc : null;
+}

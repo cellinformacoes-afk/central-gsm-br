@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { getCountry, normalizeDocument, normalizePhone } from '@/lib/utils/countries';
+import { getCountry, normalizePhone, normalizeDocByType, getDocType, defaultDocFor, docTypesFor } from '@/lib/utils/countries';
 
 export async function POST(req: Request) {
   try {
@@ -9,7 +9,11 @@ export async function POST(req: Request) {
     const password = String(body.password || '');
     const name = String(body.name || '').trim().replace(/\s+/g, ' ');
     const country = getCountry(String(body.country || 'BR').toUpperCase());
-    const isBR = country.code === 'BR';
+    // Tipo de documento escolhido nas bolinhas. Brasileiro e sempre CPF.
+    const requestedDoc = String(body.docType || defaultDocFor(country.code)).toUpperCase();
+    const docTypeId = docTypesFor(country.code).some((d) => d.id === requestedDoc) ? requestedDoc : defaultDocFor(country.code);
+    const docType = getDocType(docTypeId);
+    const isCPF = docType.id === 'CPF';
     // "document" e o campo novo; "cpf" mantido por compatibilidade
     const docRaw = String(body.document || body.cpf || '');
     const phoneRaw = String(body.phone || '');
@@ -20,18 +24,18 @@ export async function POST(req: Request) {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: 'Digite um e-mail válido.' }, { status: 400 });
     }
-    if (!docRaw) return NextResponse.json({ error: `O ${country.docLabel} é obrigatório.` }, { status: 400 });
+    if (!docRaw) return NextResponse.json({ error: `O ${docType.label} é obrigatório.` }, { status: 400 });
     if (!phoneRaw) return NextResponse.json({ error: 'O telefone / WhatsApp é obrigatório.' }, { status: 400 });
     if (!password || password.length < 6) {
       return NextResponse.json({ error: 'A senha precisa ter pelo menos 6 caracteres.' }, { status: 400 });
     }
 
-    const doc = normalizeDocument(country, docRaw);
+    const doc = normalizeDocByType(docType.id, docRaw, country.code);
     if (!doc) {
       return NextResponse.json({
-        error: isBR
+        error: isCPF
           ? 'CPF inválido. Por favor, insira um CPF válido.'
-          : `${country.docLabel} inválido. Formato esperado: ${country.docHint}.`,
+          : `${docType.label} inválido. Formato esperado: ${docType.hint}.`,
       }, { status: 400 });
     }
 
@@ -76,7 +80,7 @@ export async function POST(req: Request) {
     }
 
     // 0.2 Documento ja usado em outra conta? (checa ANTES de criar o login)
-    if (isBR) {
+    if (isCPF) {
       const { data: cpfOwner } = await supabaseAdmin.from('profiles').select('id').eq('cpf', doc).limit(1);
       if (cpfOwner && cpfOwner.length > 0) {
         return NextResponse.json({ error: 'Este CPF já está cadastrado em outra conta. Faça login ou recupere sua senha.' }, { status: 400 });
@@ -84,9 +88,9 @@ export async function POST(req: Request) {
     } else {
       // Coluna document_number pode ainda nao existir; nesse caso ignora a checagem
       const { data: docOwner, error: docErr } = await supabaseAdmin
-        .from('profiles').select('id').eq('country', country.code).eq('document_number', doc).limit(1);
+        .from('profiles').select('id').eq('document_type', docType.label).eq('document_number', doc).limit(1);
       if (!docErr && docOwner && docOwner.length > 0) {
-        return NextResponse.json({ error: `Este ${country.docLabel} já está cadastrado em outra conta.` }, { status: 400 });
+        return NextResponse.json({ error: `Este ${docType.label} já está cadastrado em outra conta.` }, { status: 400 });
       }
     }
 
@@ -99,9 +103,9 @@ export async function POST(req: Request) {
         full_name: name,
         phone,
         country: country.code,
-        document_type: country.docLabel,
+        document_type: docType.label,
         document_number: doc,
-        ...(isBR ? { cpf: doc } : {}),
+        ...(isCPF ? { cpf: doc } : {}),
       },
     });
 
@@ -115,9 +119,9 @@ export async function POST(req: Request) {
 
     const userId = authData.user.id;
 
-    // 2. Salva o perfil. Estrangeiro nao tem CPF: o documento vai em document_number.
-    const baseProfile: Record<string, any> = { id: userId, email, username: name, cpf: isBR ? doc : null, role: 'user' };
-    const extras = { phone, country: country.code, document_type: country.docLabel, document_number: doc };
+    // 2. Salva o perfil. Quem escolheu CPF salva no campo cpf; os outros documentos vao em document_number.
+    const baseProfile: Record<string, any> = { id: userId, email, username: name, cpf: isCPF ? doc : null, role: 'user' };
+    const extras = { phone, country: country.code, document_type: docType.label, document_number: doc };
 
     let { error: profileError } = await supabaseAdmin
       .from('profiles')

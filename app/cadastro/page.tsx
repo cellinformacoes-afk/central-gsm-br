@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { COUNTRIES, getCountry, normalizeDocument, normalizePhone } from "@/lib/utils/countries";
+import { COUNTRIES, getCountry, normalizePhone, normalizeDocByType, getDocType, defaultDocFor, docTypesFor } from "@/lib/utils/countries";
 
 export default function Cadastro() {
   const [name, setName] = useState("");
@@ -16,11 +16,15 @@ export default function Cadastro() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const [docTypeId, setDocTypeId] = useState("CPF");
   const country = getCountry(countryCode);
   const isBR = country.code === "BR";
+  const docType = getDocType(docTypeId);
+  const isCPF = docType.id === "CPF";
 
   const handleCountryChange = (code: string) => {
     setCountryCode(code);
+    setDocTypeId(defaultDocFor(code));
     setCpf("");
     setPhone("");
     setError(null);
@@ -44,7 +48,7 @@ export default function Cadastro() {
 
   // Documento: máscara de CPF no Brasil (000.000.000-00); nos outros países letras/números
   const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!isBR) {
+    if (!isCPF) {
       setCpf(e.target.value.toUpperCase().replace(/[^A-Z0-9Ñ.\-\s]/g, "").slice(0, 24));
       return;
     }
@@ -73,11 +77,11 @@ export default function Cadastro() {
       return;
     }
 
-    const doc = normalizeDocument(country, cpf);
+    const doc = normalizeDocByType(docType.id, cpf, country.code);
     if (!doc) {
-      setError(isBR
+      setError(isCPF
         ? "Por favor, insira um CPF válido da Receita Federal."
-        : `${country.docLabel} inválido. Formato esperado: ${country.docHint}.`);
+        : `${docType.label} inválido. Formato esperado: ${docType.hint}.`);
       return;
     }
 
@@ -110,6 +114,7 @@ export default function Cadastro() {
           password,
           name,
           country: country.code,
+          docType: docType.id,
           document: doc,
           phone,
           dial: customDial,
@@ -202,18 +207,50 @@ export default function Cadastro() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">{country.docLabel} <span className="text-red-400">*</span></label>
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">Tipo de documento <span className="text-red-400">*</span></label>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tipo de documento">
+                {docTypesFor(country.code).map((d) => {
+                  const selected = d.id === docType.id;
+                  return (
+                    <label
+                      key={d.id}
+                      className={`flex items-center gap-2 cursor-pointer select-none rounded-full border px-3.5 py-2 text-xs font-bold transition-all ${
+                        selected
+                          ? "border-[#00D2AD] bg-[#00D2AD]/10 text-white"
+                          : "border-[#334155] bg-[#1e293b] text-gray-400 hover:text-white hover:border-gray-500"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="docType"
+                        value={d.id}
+                        checked={selected}
+                        onChange={() => { setDocTypeId(d.id); setCpf(""); setError(null); }}
+                        className="sr-only"
+                      />
+                      <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${selected ? "border-[#00D2AD]" : "border-gray-500"}`}>
+                        {selected && <span className="w-2 h-2 rounded-full bg-[#00D2AD]" />}
+                      </span>
+                      {d.label}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] ml-1">{docType.label} <span className="text-red-400">*</span></label>
               <input 
                 type="text" 
                 required
                 value={cpf}
                 onChange={handleCpfChange}
-                placeholder={country.docPlaceholder} 
-                inputMode={isBR ? "numeric" : "text"}
+                placeholder={docType.placeholder} 
+                inputMode={isCPF ? "numeric" : "text"}
                 autoCapitalize="characters"
                 className="w-full bg-[#1e293b] border border-[#334155] rounded-xl py-3.5 px-5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00D2AD] focus:ring-1 focus:ring-[#00D2AD] transition-all font-medium"
               />
-              {!isBR && <p className="text-[11px] text-gray-500 ml-1">{country.docHint}</p>}
+              <p className="text-[11px] text-gray-500 ml-1">{docType.hint}</p>
             </div>
 
             <div className="space-y-2">
