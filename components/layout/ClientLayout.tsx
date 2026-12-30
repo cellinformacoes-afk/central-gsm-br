@@ -157,7 +157,10 @@ export default function ClientLayout({
               <Link href="/pedidos" className="text-sm font-medium text-gray-300 hover:text-[#00D2AD] transition-colors">Meus Pedidos</Link>
               <Link href="/saldo" className="text-sm font-medium text-gray-300 hover:text-[#00D2AD] transition-colors">Adicionar Saldo</Link>
               <Link href="/extrato" className="text-sm font-medium text-gray-300 hover:text-[#00D2AD] transition-colors">Ver extrato</Link>
-              <Link href="/suporte" className="text-sm font-medium text-gray-300 hover:text-[#00D2AD] transition-colors">Suporte</Link>
+              <Link href="/buscar-modelo" className="text-sm font-medium text-gray-300 hover:text-[#00D2AD] transition-colors flex items-center gap-1.5">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                Buscar Modelo
+              </Link>
               {profile?.role === 'admin' && (
                 <Link href="/admin/estoque" className="flex items-center gap-2 text-xs md:text-sm font-black text-[#FFC107] hover:text-white transition-all border border-[#FFC107]/50 hover:border-[#FFC107] px-4 py-1.5 rounded-full uppercase ml-2 bg-[#FFC107]/10">
                   ADMIN
@@ -191,9 +194,18 @@ export default function ClientLayout({
                 </Link>
               </>
             ) : (
-              <Link href="/login" className="bg-[#00D2AD] hover:bg-[#00BDA0] text-[#0f172a] px-3 md:px-5 py-1.5 md:py-2 rounded-md font-bold text-xs md:text-sm shadow-[0_0_15px_rgba(0,210,173,0.3)] transition-all uppercase">
-                Entrar
-              </Link>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/buscar-modelo"
+                  className="inline-flex items-center gap-1.5 border border-[#00D2AD]/40 hover:border-[#00D2AD] text-[#00D2AD] px-3 py-1.5 md:py-2 rounded-md font-bold text-xs md:text-sm transition-all uppercase"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                  Buscar Modelo
+                </Link>
+                <Link href="/login" className="bg-[#00D2AD] hover:bg-[#00BDA0] text-[#0f172a] px-3 md:px-5 py-1.5 md:py-2 rounded-md font-bold text-xs md:text-sm shadow-[0_0_15px_rgba(0,210,173,0.3)] transition-all uppercase">
+                  Entrar
+                </Link>
+              </div>
             )}
           </div>
         </div>
@@ -221,9 +233,9 @@ export default function ClientLayout({
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
                 Ver extrato
               </Link>
-              <Link href="/suporte" onClick={() => setIsMenuOpen(false)} className="text-base font-bold text-gray-300 flex items-center gap-3 p-2 rounded-lg hover:bg-[#0f172a]">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
-                Suporte
+              <Link href="/buscar-modelo" onClick={() => setIsMenuOpen(false)} className="text-base font-bold text-gray-300 flex items-center gap-3 p-2 rounded-lg hover:bg-[#0f172a]">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                Buscar Modelo
               </Link>
               {profile?.role === 'admin' && (
                 <div className="flex flex-col gap-2">

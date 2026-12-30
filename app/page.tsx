@@ -33,8 +33,15 @@ export default function Home() {
   const router = useRouter();
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('aba') === 'busca') {
+        router.replace('/buscar-modelo');
+        return;
+      }
+    }
     fetchData();
-  }, []);
+  }, [router]);
 
   async function fetchData() {
     setLoading(true);
