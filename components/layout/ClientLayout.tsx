@@ -6,7 +6,6 @@ import { proxy } from '@/lib/supabase-proxy';
 import { fetchAuthSession, getStoredAccessToken } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 import Footer from '@/components/layout/Footer';
-import ChristmasTheme, { ChristmasLights, ChristmasBanner } from '@/components/ChristmasTheme';
 import NewYear2027 from '@/components/NewYear2027';
 import CompleteProfileModal from '@/components/CompleteProfileModal';
 
@@ -277,11 +276,8 @@ export default function ClientLayout({
             </nav>
           </div>
         )}
-        <ChristmasBanner />
-        <ChristmasLights />
       </header>
 
-      <ChristmasTheme />
       <NewYear2027 />
 
       {/* Cadastro incompleto (sem telefone / CPF / nome): trava o site ate completar — vale para todos, inclusive admin */}

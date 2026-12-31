@@ -41,8 +41,13 @@ interface Spark {
   twinkle: boolean;
 }
 
-function FireworksCanvas() {
+function FireworksCanvas({ launching }: { launching: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const launchingRef = useRef(launching);
+
+  useEffect(() => {
+    launchingRef.current = launching;
+  }, [launching]);
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -126,10 +131,10 @@ function FireworksCanvas() {
     };
 
     const scheduleLaunch = () => {
-      if (!document.hidden) {
+      if (!document.hidden && launchingRef.current) {
         launch(false);
         if (Math.random() < 0.45) {
-          setTimeout(() => !document.hidden && launch(false), 180);
+          setTimeout(() => !document.hidden && launchingRef.current && launch(false), 180);
         }
       }
       launchTimer = setTimeout(scheduleLaunch, 420 + Math.random() * 520);
@@ -224,12 +229,16 @@ function FireworksCanvas() {
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-0" aria-hidden />;
+  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[94]" aria-hidden />;
 }
 
 export default function NewYear2027() {
-  const [open, setOpen] = useState(false);
+  const [showCard, setShowCard] = useState(false);
+  const [showFireworks, setShowFireworks] = useState(false);
+  const [launching, setLaunching] = useState(true);
   const checkedRef = useRef(false);
+  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!SHOW_NEW_YEAR_2027 || checkedRef.current) return;
@@ -238,65 +247,87 @@ export default function NewYear2027() {
       const views = Number(localStorage.getItem(STORAGE_KEY) || '0');
       if (Number.isFinite(views) && views < MAX_VIEWS) {
         localStorage.setItem(STORAGE_KEY, String(views + 1));
-        setOpen(true);
+        setShowCard(true);
+        setShowFireworks(true);
+        setLaunching(true);
       }
     } catch {
-      setOpen(true);
+      setShowCard(true);
+      setShowFireworks(true);
+      setLaunching(true);
     }
+
+    return () => {
+      if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+      if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+    };
   }, []);
 
-  if (!open) return null;
+  const handleClose = () => {
+    setShowCard(false);
+    // Continua soltando fogos por mais ~6s e apaga suavemente ate ~8s
+    if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+    if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+    fadeTimerRef.current = setTimeout(() => setLaunching(false), 6000);
+    stopTimerRef.current = setTimeout(() => setShowFireworks(false), 8200);
+  };
+
+  if (!showCard && !showFireworks) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-[#020617]/80 backdrop-blur-[2px] animate-in fade-in duration-300"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Feliz 2027"
-    >
-      {/* Fogos de artificio na tela inteira */}
-      <FireworksCanvas />
+    <>
+      {/* Fogos de artificio na tela inteira (nao bloqueiam cliques) */}
+      {showFireworks && <FireworksCanvas launching={launching} />}
 
-      {/* Cartao de parabenizacao */}
-      <div className="relative z-10 w-full max-w-lg rounded-3xl border border-[#facc15]/40 bg-[#0b1220]/90 backdrop-blur-md p-7 sm:p-9 text-center shadow-[0_25px_80px_rgba(0,0,0,0.75),0_0_50px_rgba(250,204,21,0.18)]">
-        <button
-          onClick={() => setOpen(false)}
-          className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white flex items-center justify-center text-lg font-bold transition-colors"
-          aria-label="Fechar mensagem de Ano Novo"
-          title="Fechar"
+      {/* Fundo escuro + cartao de parabenizacao */}
+      {showCard && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-[#020617]/75 backdrop-blur-[2px] animate-in fade-in duration-300"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Feliz 2027"
         >
-          ×
-        </button>
+          <div className="relative z-10 w-full max-w-lg rounded-3xl border border-[#facc15]/40 bg-[#0b1220]/90 backdrop-blur-md p-7 sm:p-9 text-center shadow-[0_25px_80px_rgba(0,0,0,0.75),0_0_50px_rgba(250,204,21,0.18)]">
+            <button
+              onClick={handleClose}
+              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white flex items-center justify-center text-lg font-bold transition-colors"
+              aria-label="Fechar mensagem de Ano Novo"
+              title="Fechar"
+            >
+              ×
+            </button>
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-[#facc15]/30 bg-[#facc15]/10 px-4 py-1.5 text-[11px] font-black uppercase tracking-[0.2em] text-[#fde047] mb-4">
-          <span>🎆</span> Feliz Ano Novo <span>✨</span>
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#facc15]/30 bg-[#facc15]/10 px-4 py-1.5 text-[11px] font-black uppercase tracking-[0.2em] text-[#fde047] mb-4">
+              <span>🎆</span> Feliz Ano Novo <span>✨</span>
+            </div>
+
+            <h2 className="text-4xl sm:text-6xl font-black italic uppercase tracking-tight bg-gradient-to-r from-[#fef08a] via-[#facc15] to-[#00D2AD] bg-clip-text text-transparent drop-shadow-[0_0_25px_rgba(250,204,21,0.35)]">
+              Feliz 2027!
+            </h2>
+
+            <p className="mt-5 text-gray-100 text-sm sm:text-base leading-relaxed font-medium">
+              Que <strong className="text-[#fde047]">Deus abençoe</strong> grandemente a vida de cada um de vocês,
+              trazendo muita <strong className="text-white">saúde, paz, proteção e prosperidade</strong> neste novo ano!
+            </p>
+
+            <p className="mt-3 text-gray-300 text-xs sm:text-sm leading-relaxed">
+              Que 2027 seja repleto de conquistas, grandes vitórias e muito sucesso.
+              Obrigado por estar com a gente e pela confiança de sempre! 🥂
+            </p>
+
+            <p className="mt-5 text-[11px] sm:text-xs font-black uppercase tracking-[0.18em] text-gray-400">
+              — Equipe <span className="text-[#00D2AD]">CentralGSM</span>
+            </p>
+
+            <button
+              onClick={handleClose}
+              className="mt-7 inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#facc15] via-[#fde047] to-[#facc15] hover:brightness-110 text-[#0f172a] font-black uppercase text-xs tracking-widest px-8 py-4 shadow-[0_10px_30px_rgba(250,204,21,0.35)] hover:scale-[1.03] active:scale-95 transition-all"
+            >
+              🎉 Continuar no site
+            </button>
+          </div>
         </div>
-
-        <h2 className="text-4xl sm:text-6xl font-black italic uppercase tracking-tight bg-gradient-to-r from-[#fef08a] via-[#facc15] to-[#00D2AD] bg-clip-text text-transparent drop-shadow-[0_0_25px_rgba(250,204,21,0.35)]">
-          Feliz 2027!
-        </h2>
-
-        <p className="mt-5 text-gray-100 text-sm sm:text-base leading-relaxed font-medium">
-          Que <strong className="text-[#fde047]">Deus abençoe</strong> grandemente a vida de cada um de vocês,
-          trazendo muita <strong className="text-white">saúde, paz, proteção e prosperidade</strong> neste novo ano!
-        </p>
-
-        <p className="mt-3 text-gray-300 text-xs sm:text-sm leading-relaxed">
-          Que 2027 seja repleto de conquistas, grandes vitórias e muito sucesso.
-          Obrigado por estar com a gente e pela confiança de sempre! 🥂
-        </p>
-
-        <p className="mt-5 text-[11px] sm:text-xs font-black uppercase tracking-[0.18em] text-gray-400">
-          — Equipe <span className="text-[#00D2AD]">CentralGSM</span>
-        </p>
-
-        <button
-          onClick={() => setOpen(false)}
-          className="mt-7 inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#facc15] via-[#fde047] to-[#facc15] hover:brightness-110 text-[#0f172a] font-black uppercase text-xs tracking-widest px-8 py-4 shadow-[0_10px_30px_rgba(250,204,21,0.35)] hover:scale-[1.03] active:scale-95 transition-all"
-        >
-          🎉 Continuar no site
-        </button>
-      </div>
-    </div>
+      )}
+    </>
   );
 }
