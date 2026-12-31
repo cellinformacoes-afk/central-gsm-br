@@ -4,9 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 /** Controle rapido: mude para false quando quiser desligar a mensagem de 2027. */
 export const SHOW_NEW_YEAR_2027 = true;
 
-const STORAGE_KEY = 'happy-2027-views';
-const MAX_VIEWS = 2; // aparece na 1a e na 2a entrada; na 3a em diante nao aparece mais
-
 const COLORS = [
   '#facc15', // dourado
   '#fde047', // ouro claro
@@ -229,33 +226,21 @@ function FireworksCanvas({ launching }: { launching: boolean }) {
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[94]" aria-hidden />;
+  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[96]" aria-hidden />;
 }
 
 export default function NewYear2027() {
   const [showCard, setShowCard] = useState(false);
   const [showFireworks, setShowFireworks] = useState(false);
   const [launching, setLaunching] = useState(true);
-  const checkedRef = useRef(false);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!SHOW_NEW_YEAR_2027 || checkedRef.current) return;
-    checkedRef.current = true;
-    try {
-      const views = Number(localStorage.getItem(STORAGE_KEY) || '0');
-      if (Number.isFinite(views) && views < MAX_VIEWS) {
-        localStorage.setItem(STORAGE_KEY, String(views + 1));
-        setShowCard(true);
-        setShowFireworks(true);
-        setLaunching(true);
-      }
-    } catch {
-      setShowCard(true);
-      setShowFireworks(true);
-      setLaunching(true);
-    }
+    if (!SHOW_NEW_YEAR_2027) return;
+    setShowCard(true);
+    setShowFireworks(true);
+    setLaunching(true);
 
     return () => {
       if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
@@ -276,18 +261,26 @@ export default function NewYear2027() {
 
   return (
     <>
-      {/* Fogos de artificio na tela inteira (nao bloqueiam cliques) */}
-      {showFireworks && <FireworksCanvas launching={launching} />}
-
-      {/* Fundo escuro + cartao de parabenizacao */}
+      {/* Fundo escuro atras dos fogos */}
       {showCard && (
         <div
-          className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-[#020617]/75 backdrop-blur-[2px] animate-in fade-in duration-300"
+          className="fixed inset-0 z-[94] bg-[#020617]/75 backdrop-blur-[2px] animate-in fade-in duration-300"
+          aria-hidden
+        />
+      )}
+
+      {/* Fogos de artificio na tela inteira, nitidos por cima do fundo (nao bloqueiam cliques) */}
+      {showFireworks && <FireworksCanvas launching={launching} />}
+
+      {/* Cartao de parabenizacao */}
+      {showCard && (
+        <div
+          className="fixed inset-0 z-[97] flex items-center justify-center p-4 pointer-events-none"
           role="dialog"
           aria-modal="true"
           aria-label="Feliz 2027"
         >
-          <div className="relative z-10 w-full max-w-lg rounded-3xl border border-[#facc15]/40 bg-[#0b1220]/90 backdrop-blur-md p-7 sm:p-9 text-center shadow-[0_25px_80px_rgba(0,0,0,0.75),0_0_50px_rgba(250,204,21,0.18)]">
+          <div className="pointer-events-auto relative z-10 w-full max-w-lg rounded-3xl border border-[#facc15]/40 bg-[#0b1220]/90 backdrop-blur-md p-7 sm:p-9 text-center shadow-[0_25px_80px_rgba(0,0,0,0.75),0_0_50px_rgba(250,204,21,0.18)]">
             <button
               onClick={handleClose}
               className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white flex items-center justify-center text-lg font-bold transition-colors"
